@@ -503,10 +503,9 @@ kbd {
 .quest-title {
   font-size: 14px;
   font-weight: 800;
+  line-height: 1.2;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .quest-sub { font-size: 11px; line-height: 1.35; color: var(--muted); }
 .quest-go {
