@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Bot } from 'grammy';
+import { Bot, webhookCallback } from 'grammy';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -267,18 +267,13 @@ app.post('/api/pet', (req, res) => {
   res.status(400).json({ error: 'Unknown action' });
 });
 
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
+const USE_WEBHOOK = Boolean(BOT_TOKEN) && /^https:\/\//i.test(WEBAPP_URL) && process.env.FORCE_POLLING !== '1';
+const WEBHOOK_PATH = '/telegram/webhook';
+const WEBHOOK_SECRET = crypto.createHash('sha256').update(`webhook:${BOT_TOKEN}`).digest('hex').slice(0, 48);
 
-app.listen(PORT, () => {
-  console.log(`Pixel city HTTP server on port ${PORT}`);
-  console.log(`Web App URL: ${WEBAPP_URL}`);
-  console.log(BOT_TOKEN ? 'Telegram bot: long polling started' : 'Telegram bot: disabled (dev mode, set BOT_TOKEN)');
-});
-
+let bot = null;
 if (BOT_TOKEN) {
-  const bot = new Bot(BOT_TOKEN);
+  bot = new Bot(BOT_TOKEN);
   const openButton = {
     reply_markup: {
       inline_keyboard: [[{ text: 'Открыть Пиксель-Город', web_app: { url: WEBAPP_URL } }]]
@@ -315,5 +310,35 @@ if (BOT_TOKEN) {
     return ctx.reply(`Из города пришло сообщение: ${data}`);
   });
 
-  bot.start().catch((err) => console.error('Telegram bot error:', err));
+  if (USE_WEBHOOK) {
+    app.post(WEBHOOK_PATH, webhookCallback(bot, 'express', { secretToken: WEBHOOK_SECRET }));
+  }
 }
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, async () => {
+  console.log(`Pixel city HTTP server on port ${PORT}`);
+  console.log(`Web App URL: ${WEBAPP_URL}`);
+  if (!bot) {
+    console.log('Telegram bot: disabled (dev mode, set BOT_TOKEN)');
+    return;
+  }
+  if (USE_WEBHOOK) {
+    try {
+      await bot.api.setWebhook(`${WEBAPP_URL}${WEBHOOK_PATH}`, {
+        secret_token: WEBHOOK_SECRET,
+        drop_pending_updates: true,
+        allowed_updates: ['message', 'callback_query']
+      });
+      console.log(`Telegram bot: webhook set to ${WEBAPP_URL}${WEBHOOK_PATH}`);
+    } catch (err) {
+      console.error('Webhook setup failed, falling back to long polling:', err.message);
+      bot.start().catch((e) => console.error('Telegram bot error:', e));
+    }
+  } else {
+    bot.start().catch((err) => console.error('Telegram bot error:', err));
+  }
+});
