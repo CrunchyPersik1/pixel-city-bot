@@ -171,12 +171,12 @@ app.post('/api/auth', (req, res) => {
   let tgUser;
   let token;
 
-  if (BOT_TOKEN) {
-    if (!initData) return res.status(401).json({ error: 'initData required' });
+  if (BOT_TOKEN && initData) {
     tgUser = verifyInitData(initData, BOT_TOKEN);
     if (!tgUser || !tgUser.id) return res.status(401).json({ error: 'Invalid Telegram data' });
     token = crypto.randomUUID();
   } else {
+    // Гостевой режим для обычного браузера (в Telegram initData передаётся всегда)
     const name = String(devName || 'Гость').slice(0, 32);
     tgUser = { id: `dev-${hashString(name)}`, first_name: name };
     token = `dev:${tgUser.id}`;
