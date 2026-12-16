@@ -461,6 +461,338 @@ kbd {
 .boot-sub { color: var(--muted); font-size: 12px; margin-top: 8px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
+/* ---------- Enter prompt ---------- */
+.enter-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%) translateY(10px);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--gold);
+  color: #2a1c06;
+  border: 2px solid var(--gold-dark);
+  border-bottom-width: 4px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s, transform .18s;
+  white-space: nowrap;
+}
+.enter-prompt.show { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
+.enter-prompt:active { transform: translateX(-50%) translateY(2px); border-bottom-width: 2px; }
+
+/* ---------- Interior modal ---------- */
+.interior-modal, .admin-modal {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: rgba(5, 9, 18, .82);
+  z-index: 52;
+  padding: 16px;
+}
+.interior-modal.open, .admin-modal.open { display: grid; }
+
+.interior-card {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 3px solid var(--line);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, .45);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.interior-head { display: flex; align-items: center; gap: 12px; }
+.interior-emoji {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  flex-shrink: 0;
+}
+.interior-head-text { flex: 1; min-width: 0; }
+.interior-title {
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+.interior-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+.interior-room {
+  --wall: #4b3f6b;
+  --floor-a: #b08a55;
+  --floor-b: #9c7848;
+  --accent: #ffcc66;
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--wall);
+  flex-shrink: 0;
+}
+.interior-room .room-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 42%;
+  background: repeating-conic-gradient(var(--floor-a) 0% 25%, var(--floor-b) 0% 50%) 0 0 / 32px 32px;
+  border-top: 4px solid rgba(0, 0, 0, .25);
+}
+.interior-room .room-window {
+  position: absolute;
+  top: 22px;
+  width: 64px;
+  height: 46px;
+  background: linear-gradient(#8fd0ff, #5aa7e0);
+  border: 4px solid #2a2233;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .18);
+}
+.interior-room .room-window.w1 { left: 9%; }
+.interior-room .room-window.w2 { right: 9%; }
+.interior-room .room-shelf {
+  position: absolute;
+  left: 6%;
+  bottom: 42%;
+  width: 24%;
+  height: 12px;
+  background: #6b4a30;
+  box-shadow: 0 -16px 0 #7d583a, 0 -32px 0 #6b4a30;
+  opacity: .92;
+}
+.interior-room .room-counter {
+  position: absolute;
+  right: 8%;
+  bottom: 34%;
+  width: 30%;
+  height: 44px;
+  background: var(--accent);
+  border: 3px solid rgba(0, 0, 0, .35);
+  box-shadow: inset 0 6px 0 rgba(255, 255, 255, .25), inset 0 -8px 0 rgba(0, 0, 0, .18);
+}
+.interior-room .room-prop {
+  position: absolute;
+  left: 50%;
+  bottom: 26%;
+  transform: translateX(-50%);
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(4px 6px 0 rgba(0, 0, 0, .35));
+}
+.interior-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
+.interior-result {
+  display: none;
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: var(--panel-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.interior-result.show { display: block; }
+.interior-result.gold { border-left-color: var(--gold); color: var(--gold); }
+.interior-result.blue { border-left-color: var(--blue); color: var(--blue); }
+.interior-result.warn { border-left-color: var(--pink); color: var(--pink); }
+#interior-shop .section-title { margin-top: 2px; }
+#interior-shop .shop-item { background: var(--panel); }
+
+/* ---------- Promo tab ---------- */
+.promo-form { display: flex; gap: 8px; }
+.promo-input {
+  flex: 1;
+  min-width: 0;
+  background: #101a2b;
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 9px 10px;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.promo-input:focus { outline: none; border-color: var(--gold); }
+.promo-form .btn { width: auto; white-space: nowrap; }
+.promo-result {
+  display: none;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-left: 3px solid var(--line);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.promo-result.show { display: block; }
+.promo-result.ok { border-left-color: var(--green); color: var(--green); }
+.promo-result.err { border-left-color: var(--pink); color: var(--pink); }
+.promo-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.promo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+/* ---------- Admin panel ---------- */
+.admin-tab { border-color: var(--gold-dark); color: var(--gold); }
+.admin-card {
+  width: min(680px, 100%);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 3px solid var(--gold-dark);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, .45);
+}
+.admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border-bottom: 2px solid var(--line);
+}
+.admin-title {
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--gold);
+  font-size: 14px;
+}
+.admin-head-actions { display: flex; gap: 6px; }
+.admin-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-login { display: flex; flex-direction: column; gap: 10px; }
+.admin-input {
+  width: 100%;
+  background: #101a2b;
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 9px 10px;
+  font-size: 13px;
+}
+.admin-input:focus { outline: none; border-color: var(--gold); }
+.admin-textarea { resize: vertical; font-family: inherit; }
+.admin-error { color: var(--pink); font-size: 12px; min-height: 16px; }
+.admin-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.admin-stat {
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  padding: 10px 6px;
+  text-align: center;
+}
+.admin-stat b {
+  display: block;
+  font-family: "Courier New", monospace;
+  font-size: 18px;
+  color: var(--gold);
+}
+.admin-stat span {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.admin-section { display: flex; flex-direction: column; gap: 8px; }
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  padding: 10px;
+}
+.admin-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.admin-list { display: flex; flex-direction: column; gap: 6px; }
+.admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  padding: 8px 10px;
+}
+.admin-row.off { opacity: .55; }
+.admin-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.admin-row-main .muted { font-size: 11px; }
+.admin-row-actions { display: flex; gap: 6px; }
+.mini-btn {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid var(--line);
+  border-bottom-width: 3px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.mini-btn:hover { filter: brightness(1.2); }
+.mini-btn:active { transform: translateY(1px); border-bottom-width: 2px; }
+.mini-btn.danger { border-color: #7a2f3a; color: var(--pink); }
+.admin-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  padding: 8px 10px;
+  flex-wrap: wrap;
+}
+.admin-user-info {
+  min-width: 0;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-user-coins { display: flex; align-items: center; gap: 5px; }
+.admin-delta {
+  width: 64px;
+  padding: 5px 6px;
+  background: #101a2b;
+  color: var(--text);
+  border: 2px solid var(--line);
+  font-size: 12px;
+}
+.online-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  margin-left: 4px;
+}
+.mono { font-family: "Courier New", monospace; }
+[hidden] { display: none !important; }
+
 /* ---------- Responsive / touch ---------- */
 @media (hover: none), (pointer: coarse) {
   .controls-hint { display: none; }
@@ -472,7 +804,16 @@ kbd {
   .chip-label { display: none; }
   .tab-btn span { display: none; }
   .tab-btn { padding: 8px 11px; font-size: 15px; }
-  .hud { padding: 8px 8px 20px; gap: 6px; }
+  .hud { padding: 8px 8px 18px; gap: 6px; flex-direction: column; align-items: stretch; }
+  .hud-left { justify-content: space-between; flex-wrap: nowrap; }
+  .hud-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .hud-tabs::-webkit-scrollbar { display: none; }
   .chips { gap: 4px; }
   .chip { padding: 5px 8px; font-size: 12px; }
   .drawer {
@@ -486,5 +827,8 @@ kbd {
     transform: translateY(calc(100% + 30px));
   }
   .drawer.open { transform: none; }
-  .toast { top: 62px; }
+  .toast { top: 112px; }
+  .enter-prompt { bottom: 196px; }
+  .admin-stats { grid-template-columns: repeat(3, 1fr); }
+  .interior-room { height: 150px; }
 }

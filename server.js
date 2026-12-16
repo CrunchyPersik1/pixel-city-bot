@@ -78,12 +78,99 @@ const EXPLORE_SPOTS = {
   }
 };
 
+// Здания, в которые можно войти (координаты совпадают с картой в public/game.js)
+const ENTERABLE_BUILDINGS = [
+  { id: 'cafe', type: 'cafe', name: 'Пиксель-Кафе', x: 11, y: 10, w: 4, h: 3 },
+  { id: 'bakery', type: 'bakery', name: 'Пекарня «Крошка»', x: 16, y: 10, w: 4, h: 3 },
+  { id: 'market', type: 'shop', name: 'Маркет', x: 21, y: 10, w: 2, h: 3 },
+  { id: 'library', type: 'library', name: 'Библиотека', x: 27, y: 10, w: 4, h: 3 },
+  { id: 'school', type: 'school', name: 'Школа', x: 32, y: 10, w: 5, h: 3 },
+  { id: 'petshop', type: 'petshop', name: 'Зоомагазин', x: 43, y: 10, w: 4, h: 3 },
+  { id: 'clinic', type: 'clinic', name: 'Ветклиника', x: 48, y: 10, w: 4, h: 3 },
+  { id: 'cinema', type: 'cinema', name: 'Кинотеатр', x: 11, y: 23, w: 5, h: 3 },
+  { id: 'mall', type: 'mall', name: 'ТЦ «Пиксель»', x: 17, y: 23, w: 4, h: 3 },
+  { id: 'bank', type: 'bank', name: 'Банк', x: 43, y: 23, w: 4, h: 3 },
+  { id: 'post', type: 'post', name: 'Почта', x: 49, y: 23, w: 4, h: 3 }
+];
+
+const INTERIORS = {
+  cafe: {
+    emoji: '☕', title: 'Пиксель-Кафе',
+    desc: 'Тёплый свет, запах корицы и приглушённый джаз. За стойкой — кот-бариста.',
+    action: { label: '☕ Взять кофе и послушать сплетни', kind: 'hint', cooldown: 15 }
+  },
+  bakery: {
+    emoji: '🥐', title: 'Пекарня «Крошка»',
+    desc: 'Свежие круассаны остывают на решётке, а пекарь как раз замешивает новое тесто.',
+    action: { label: '🥐 Помочь пекарю за прилавком', kind: 'coins', min: 10, max: 20, cooldown: 15 }
+  },
+  shop: {
+    emoji: '🛒', title: 'Маркет',
+    desc: 'Полки ломятся от пиксельных товаров, а на кассе скучает продавец.',
+    action: { label: '📦 Разобрать коробки с товаром', kind: 'coins', min: 8, max: 16, cooldown: 15 }
+  },
+  library: {
+    emoji: '📚', title: 'Библиотека',
+    desc: 'Высокие стеллажи уходят под потолок. Пахнет старыми книгами и тайнами.',
+    action: { label: '📖 Пролистать старый архив', kind: 'hint', cooldown: 15 }
+  },
+  school: {
+    emoji: '🎒', title: 'Школа',
+    desc: 'На доске — пример по пиксельной арифметике. В коридоре тихо, идёт урок.',
+    action: { label: '🔎 Найти записку на доске', kind: 'hint', cooldown: 15 }
+  },
+  petshop: {
+    emoji: '🐾', title: 'Зоомагазин',
+    desc: 'В клетках и вольерах — будущие друзья. Кто-то радостно виляет хвостом.',
+    action: { label: '', kind: 'shop' }
+  },
+  clinic: {
+    emoji: '🩺', title: 'Ветклиника',
+    desc: 'Чистые кабинеты и заботливый доктор. Здесь всегда рады помочь питомцам.',
+    action: { label: '💊 Помочь доктору с осмотром', kind: 'coins', min: 8, max: 18, cooldown: 15 }
+  },
+  cinema: {
+    emoji: '🎬', title: 'Кинотеатр',
+    desc: 'На большом экране — пиксельный блокбастер, в зале пахнет попкорном.',
+    action: { label: '🍿 Помочь с попкорном перед сеансом', kind: 'coins', min: 10, max: 22, cooldown: 15 }
+  },
+  mall: {
+    emoji: '🛍️', title: 'ТЦ «Пиксель»',
+    desc: 'Несколько этажей магазинов, фонтанчик и музыка из динамиков.',
+    action: { label: '🎁 Поучаствовать в розыгрыше ТЦ', kind: 'coins', min: 12, max: 28, cooldown: 15 }
+  },
+  bank: {
+    emoji: '🏦', title: 'Банк',
+    desc: 'Мраморные колонны, строгий клерк и очередь из одного очень важного кота.',
+    action: { label: '💰 Снять начисленные проценты', kind: 'coins', min: 6, max: 14, cooldown: 15 }
+  },
+  post: {
+    emoji: '📮', title: 'Почта',
+    desc: 'Стопки конвертов, марки и старый почтовый ящик. Пахнет бумагой.',
+    action: { label: '✉️ Разобрать старые письма', kind: 'hint', cooldown: 15 }
+  }
+};
+
+const ADMIN_KEY = (process.env.ADMIN_KEY || 'pixel-admin-dev').trim();
+
+const DEFAULT_PROMOS = [
+  { code: 'PIXELSTART', coins: 100, pet: null, maxUses: 0, used: 0, active: true, createdAt: Date.now() },
+  { code: 'MIRFOX', coins: 0, pet: 'fox', maxUses: 25, used: 0, active: true, createdAt: Date.now() }
+];
+
+function seedPromos() {
+  return DEFAULT_PROMOS.map((p) => ({ ...p }));
+}
+
 function loadDb() {
   try {
     const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    if (parsed && typeof parsed === 'object' && parsed.users && parsed.feed) return parsed;
+    if (parsed && typeof parsed === 'object' && parsed.users && parsed.feed) {
+      if (!Array.isArray(parsed.promos)) parsed.promos = seedPromos();
+      return parsed;
+    }
   } catch { /* fresh database */ }
-  return { users: {}, feed: [] };
+  return { users: {}, feed: [], promos: seedPromos() };
 }
 
 let db = loadDb();
@@ -153,12 +240,15 @@ function ensureUser(tgUser) {
       x: home.x,
       y: home.y + 2,
       plot,
+      redeemed: [],
+      lastInterior: 0,
       createdAt: Date.now(),
       lastSeen: Date.now()
     };
     db.users[id] = user;
     saveDb();
   }
+  if (!Array.isArray(user.redeemed)) user.redeemed = [];
   user.lastSeen = Date.now();
   return user;
 }
@@ -173,7 +263,8 @@ function publicUser(user) {
     secrets: user.secrets.length,
     x: user.x,
     y: user.y,
-    plot: user.plot
+    plot: user.plot,
+    redeemed: user.redeemed || []
   };
 }
 
@@ -198,8 +289,36 @@ function cityFor(user) {
       id: s.id, x: s.x, y: s.y, hint: s.hint,
       text: user.secrets.includes(s.id) ? s.text : null
     })),
+    buildings: ENTERABLE_BUILDINGS,
     residents: residentsList()
   };
+}
+
+function isAdmin(req) {
+  const key = String(req.headers['x-admin-key'] || '');
+  if (!key || key.length !== ADMIN_KEY.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(key), Buffer.from(ADMIN_KEY));
+}
+
+function distanceToBuilding(user, b) {
+  const dx = Math.max(b.x - user.x, 0, user.x - (b.x + b.w - 1));
+  const dy = Math.max(b.y - user.y, 0, user.y - (b.y + b.h - 1));
+  return Math.max(dx, dy);
+}
+
+function randomUnfoundSecret(user) {
+  const pool = SECRETS.filter((s) => !user.secrets.includes(s.id));
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function addPetToUser(user, type) {
+  if (user.pets.length >= 5) return null;
+  const spec = PET_TYPES[type] || PET_TYPES.cat;
+  const name = spec.names[user.pets.length % spec.names.length];
+  const pet = { id: `p${Date.now().toString(36)}${Math.floor(Math.random() * 100)}`, type: PET_TYPES[type] ? type : 'cat', name };
+  user.pets.push(pet);
+  return pet;
 }
 
 function getUserFromRequest(req) {
@@ -338,6 +457,207 @@ app.post('/api/pet', (req, res) => {
   res.status(400).json({ error: 'Unknown action' });
 });
 
+// ---------- Здания: вход и действия внутри ----------
+app.post('/api/enter', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const building = ENTERABLE_BUILDINGS.find((b) => b.id === String(req.body?.id || ''));
+  if (!building) return res.status(404).json({ error: 'Здание не найдено' });
+  if (distanceToBuilding(user, building) > 2) return res.status(400).json({ error: 'Слишком далеко — подойди к двери' });
+  const interior = INTERIORS[building.type] || INTERIORS.cafe;
+  res.json({
+    ok: true,
+    building,
+    interior: {
+      emoji: interior.emoji,
+      title: interior.title,
+      desc: interior.desc,
+      action: interior.action,
+      shop: building.type === 'petshop' ? PET_TYPES : null
+    }
+  });
+});
+
+app.post('/api/interior/action', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const building = ENTERABLE_BUILDINGS.find((b) => b.id === String(req.body?.id || ''));
+  if (!building) return res.status(404).json({ error: 'Здание не найдено' });
+  if (distanceToBuilding(user, building) > 2) return res.status(400).json({ error: 'Ты уже не у двери' });
+  const interior = INTERIORS[building.type] || INTERIORS.cafe;
+  const action = interior.action;
+  if (!action || action.kind === 'shop') return res.status(400).json({ error: 'Здесь нечего делать' });
+
+  const now = Date.now();
+  const cooldownLeft = Math.ceil(((action.cooldown || 15) * 1000 - (now - (user.lastInterior || 0))) / 1000);
+  if (cooldownLeft > 0) return res.status(429).json({ error: `Подожди ${cooldownLeft} сек.` });
+  user.lastInterior = now;
+
+  if (action.kind === 'hint') {
+    const secret = randomUnfoundSecret(user);
+    if (!secret) {
+      const bonus = 15;
+      user.coins += bonus;
+      saveDb();
+      return res.json({ ok: true, kind: 'coins', amount: bonus, coins: user.coins, text: `Все секреты уже найдены! Вот тебе ${bonus} монет за старание.` });
+    }
+    saveDb();
+    return res.json({ ok: true, kind: 'hint', secretId: secret.id, text: `Подсказка: ${secret.hint}` });
+  }
+
+  const amount = action.min + Math.floor(Math.random() * (action.max - action.min + 1));
+  user.coins += amount;
+  saveDb();
+  res.json({ ok: true, kind: 'coins', amount, coins: user.coins, text: `Ты получил ${amount} монет! Всего: ${user.coins}.` });
+});
+
+// ---------- Промокоды ----------
+app.post('/api/promo', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  if (!code) return res.status(400).json({ error: 'Введи промокод' });
+  const promo = db.promos.find((p) => p.code === code);
+  if (!promo) return res.status(404).json({ error: 'Такого промокода не существует' });
+  if (!promo.active) return res.status(400).json({ error: 'Промокод больше не активен' });
+  if (promo.maxUses > 0 && promo.used >= promo.maxUses) return res.status(400).json({ error: 'Лимит активаций исчерпан' });
+  if (user.redeemed.includes(code)) return res.status(400).json({ error: 'Ты уже активировал этот промокод' });
+
+  let text = `Промокод ${code} активирован!`;
+  const parts = [];
+  if (promo.coins > 0) {
+    user.coins += promo.coins;
+    parts.push(`+${promo.coins} монет`);
+  }
+  let pet = null;
+  if (promo.pet && PET_TYPES[promo.pet]) {
+    pet = addPetToUser(user, promo.pet);
+    if (pet) {
+      parts.push(`питомец ${pet.name} (${PET_TYPES[pet.type].label})`);
+    } else {
+      user.coins += 50;
+      parts.push('+50 монет (все питомцы уже с тобой)');
+    }
+  }
+  user.redeemed.push(code);
+  promo.used = (promo.used || 0) + 1;
+  saveDb();
+  res.json({ ok: true, text: `${text} ${parts.join(', ')}!`, coins: user.coins, pet, redeemed: user.redeemed });
+});
+
+// ---------- Админ-панель (только по ключу) ----------
+app.post('/api/admin/login', (req, res) => {
+  const key = String(req.body?.key || '').trim();
+  if (!key || key.length !== ADMIN_KEY.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(ADMIN_KEY))) {
+    return res.status(401).json({ error: 'Неверный ключ админа' });
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/overview', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  const now = Date.now();
+  const users = Object.values(db.users)
+    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      coins: u.coins,
+      houseLevel: u.houseLevel,
+      pets: u.pets.length,
+      petTypes: u.pets.map((p) => p.type),
+      secrets: u.secrets.length,
+      redeemed: (u.redeemed || []).length,
+      plot: u.plot,
+      lastSeen: u.lastSeen || 0,
+      online: now - (u.lastSeen || 0) < ONLINE_WINDOW_MS
+    }));
+  res.json({
+    stats: {
+      users: users.length,
+      online: users.filter((u) => u.online).length,
+      coins: users.reduce((s, u) => s + u.coins, 0),
+      secrets: users.reduce((s, u) => s + u.secrets, 0),
+      promos: db.promos.length
+    },
+    users,
+    promos: db.promos,
+    feed: db.feed.slice(0, 20)
+  });
+});
+
+app.post('/api/admin/promo', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return res.status(400).json({ error: 'Код: 3–20 символов, латиница/цифры' });
+  const coins = Math.max(0, Math.min(1000000, Math.round(Number(req.body?.coins) || 0)));
+  const pet = PET_TYPES[req.body?.pet] ? req.body.pet : null;
+  const maxUses = Math.max(0, Math.min(1000000, Math.round(Number(req.body?.maxUses) || 0)));
+  if (!coins && !pet) return res.status(400).json({ error: 'Укажи монеты или питомца' });
+
+  const existing = db.promos.find((p) => p.code === code);
+  if (existing) {
+    existing.coins = coins;
+    existing.pet = pet;
+    existing.maxUses = maxUses;
+    existing.active = true;
+    saveDb();
+    return res.json({ ok: true, promo: existing, updated: true });
+  }
+  const promo = { code, coins, pet, maxUses, used: 0, active: true, createdAt: Date.now() };
+  db.promos.unshift(promo);
+  saveDb();
+  res.json({ ok: true, promo, updated: false });
+});
+
+app.post('/api/admin/promo/toggle', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  const promo = db.promos.find((p) => p.code === String(req.body?.code || '').toUpperCase());
+  if (!promo) return res.status(404).json({ error: 'Промокод не найден' });
+  promo.active = !promo.active;
+  saveDb();
+  res.json({ ok: true, promo });
+});
+
+app.post('/api/admin/promo/delete', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  const code = String(req.body?.code || '').toUpperCase();
+  const before = db.promos.length;
+  db.promos = db.promos.filter((p) => p.code !== code);
+  if (db.promos.length === before) return res.status(404).json({ error: 'Промокод не найден' });
+  saveDb();
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/user/coins', (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  const user = db.users[String(req.body?.id || '')];
+  if (!user) return res.status(404).json({ error: 'Игрок не найден' });
+  const delta = Math.round(Number(req.body?.delta) || 0);
+  user.coins = Math.max(0, Math.min(1000000, user.coins + delta));
+  saveDb();
+  res.json({ ok: true, coins: user.coins });
+});
+
+app.post('/api/admin/broadcast', async (req, res) => {
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Admin only' });
+  if (!bot) return res.status(400).json({ error: 'Бот не запущен (нет BOT_TOKEN)' });
+  const text = String(req.body?.text || '').trim().slice(0, 800);
+  if (!text) return res.status(400).json({ error: 'Пустое сообщение' });
+  const ids = Object.keys(db.users).filter((id) => /^\d+$/.test(id));
+  let sent = 0;
+  let failed = 0;
+  for (const id of ids) {
+    try {
+      await bot.api.sendMessage(id, text);
+      sent += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  res.json({ ok: true, sent, failed });
+});
+
 // ---------- Telegram-бот ----------
 const USE_WEBHOOK = Boolean(BOT_TOKEN) && /^https:\/\//i.test(WEBAPP_URL) && process.env.FORCE_POLLING !== '1';
 const WEBHOOK_PATH = '/telegram/webhook';
@@ -365,6 +685,8 @@ function welcomeText() {
     '🏠 <b>Дом</b> — построй и прокачай до особняка',
     '🐾 <b>Питомцы</b> — ищи их в кафе, парке и других местах',
     '✦ <b>Секреты</b> — 12 спрятанных звёзд на карте',
+    '🚪 <b>Здания</b> — заходи в кафе, банк, кинотеатр и другие',
+    '🎁 <b>Промокоды</b> — вводи в разделе «Промо», начни с <code>PIXELSTART</code>',
     '👥 <b>Мультиплеер</b> — гуляй по городу вместе со всеми',
     '',
     '<i>Куда отправимся сначала?</i> 👇'
@@ -378,6 +700,8 @@ function helpText() {
     '🏙️ Нажми <b>«Открыть Пиксель-Город»</b> — откроется город.',
     '🎮 <b>WASD</b> или стрелки — ходьба, <b>клик</b> — идти к точке.',
     '✦ Розовые звёздочки — секреты. Подойди и нажми: <b>+30 монет</b>.',
+    '🚪 Нажми на здание или кнопку «Войти» — внутри ждут монеты и подсказки.',
+    '🎁 Промокоды — во вкладке «Промо» (стартовый: <code>PIXELSTART</code>).',
     '🐾 Питомцев можно найти кнопками ниже или купить в магазине.',
     '🏠 Монеты тратятся на улучшение дома и новых питомцев.',
     '',

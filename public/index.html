@@ -28,7 +28,9 @@
           <button class="tab-btn" data-tab="house">🏠<span>Дом</span></button>
           <button class="tab-btn" data-tab="pets">🐾<span>Питомцы</span></button>
           <button class="tab-btn" data-tab="secrets">✦<span>Секреты</span></button>
+          <button class="tab-btn" data-tab="promo">🎁<span>Промо</span></button>
           <button class="tab-btn" data-tab="feed">📰<span>Лента</span></button>
+          <button class="tab-btn admin-tab" id="admin-btn" hidden>🛡<span>Админ</span></button>
           <button class="icon-btn" id="fullscreen-btn" title="Во весь экран (F)">⛶</button>
         </nav>
       </header>
@@ -40,6 +42,10 @@
         <span><kbd>Клик</kbd> — идти к точке или копать секрет</span>
         <span><kbd>F</kbd> — во весь экран</span>
       </div>
+
+      <button class="enter-prompt" id="enter-prompt">
+        🚪 Войти: <b id="enter-name">Здание</b>
+      </button>
 
       <div class="dpad" id="dpad">
         <button class="dpad-btn up" data-dir="up">▲</button>
@@ -62,6 +68,45 @@
           <div class="secret-text" id="secret-text"></div>
           <div class="secret-reward" id="secret-reward">+30 монет</div>
           <button class="btn primary" id="secret-close">Отлично</button>
+        </div>
+      </div>
+
+      <div class="interior-modal" id="interior-modal">
+        <div class="interior-card">
+          <div class="interior-head">
+            <div class="interior-emoji" id="interior-emoji">🏠</div>
+            <div class="interior-head-text">
+              <div class="interior-title" id="interior-title">Здание</div>
+              <div class="interior-sub">Ты внутри · выйди, чтобы продолжить прогулку</div>
+            </div>
+            <button class="icon-btn" id="interior-close" title="Выйти">✕</button>
+          </div>
+          <div class="interior-room" id="interior-room">
+            <div class="room-window w1"></div>
+            <div class="room-window w2"></div>
+            <div class="room-shelf"></div>
+            <div class="room-counter"></div>
+            <div class="room-prop" id="room-prop">🏠</div>
+            <div class="room-floor"></div>
+          </div>
+          <p class="interior-desc" id="interior-desc"></p>
+          <div class="interior-result" id="interior-result"></div>
+          <button class="btn primary" id="interior-action">Осмотреться</button>
+          <div id="interior-shop"></div>
+          <button class="btn" id="interior-exit">🚪 Выйти на улицу</button>
+        </div>
+      </div>
+
+      <div class="admin-modal" id="admin-modal">
+        <div class="admin-card">
+          <div class="admin-head">
+            <div class="admin-title">🛡 Админ-панель</div>
+            <div class="admin-head-actions">
+              <button class="icon-btn" id="admin-refresh" title="Обновить">⟳</button>
+              <button class="icon-btn" id="admin-close" title="Закрыть">✕</button>
+            </div>
+          </div>
+          <div class="admin-body" id="admin-body"></div>
         </div>
       </div>
 

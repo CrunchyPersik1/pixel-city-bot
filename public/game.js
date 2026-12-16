@@ -189,6 +189,94 @@
 
   const SHIRTS = ['#7ec8ff', '#ffcc66', '#ff92b3', '#7ee29a', '#c9a2ff', '#ff9f6b'];
 
+  // ---------- Персонаж игрока: 14×18 пикселей, 3 ракурса и 2 кадра шага ----------
+  const CHAR_SCALE = 2;
+  const CHAR_TOP = {
+    down: [
+      '....hhhhhh....',
+      '...hhhhhhhh...',
+      '..hhhhhhhhhh..',
+      '..hhsssssshh..',
+      '..hssssssssh..',
+      '..hssessessh..',
+      '..hsrsmmsrsh..',
+      '....ssssss....',
+      '.sttttsstttts.',
+      '.sTttttttttTs.',
+      '.sTttllllttTs.',
+      '.sTttttttttTs.',
+      '.dTTTTTTTTTTd.'
+    ],
+    up: [
+      '....hhhhhh....',
+      '...hhhhhhhh...',
+      '..hhhhhhhhhh..',
+      '..hhhhHHhhhh..',
+      '..hhhHHHHhhh..',
+      '..hhhhhhhhhh..',
+      '..hhhhhhhhhh..',
+      '....ssssss....',
+      '.sttttsstttts.',
+      '.sTtkkkkkkTts.',
+      '.sTtkkllkkTts.',
+      '.sTtkkkkkkTts.',
+      '.dTTTkkkkTTTd.'
+    ],
+    left: [
+      '....hhhhhh....',
+      '...hhhhhhhh...',
+      '..hhhhhhhhhh..',
+      '..hssssssshh..',
+      '..hssssssshh..',
+      '..hseesssshh..',
+      '..hsdssssshh..',
+      '...sssssshh...',
+      '...tttttttt...',
+      '...sTtttttt...',
+      '...sTtllttt...',
+      '...sTtttttt...',
+      '...dTTTTTTT...'
+    ]
+  };
+  const CHAR_LEGS = {
+    front: {
+      idle: ['..pppp..pppp..', '..pppp..pppp..', '..PPPP..PPPP..', '..oooo..oooo..', '..oooo..oooo..'],
+      a:    ['..pppp..pppp..', '..pppp..PPPP..', '..PPPP..oooo..', '..oooo........', '..oooo........'],
+      b:    ['..pppp..pppp..', '..PPPP..pppp..', '..oooo..PPPP..', '........oooo..', '........oooo..']
+    },
+    side: {
+      idle: ['....pppppp....', '....pppppp....', '....PPPPPP....', '....oooooo....', '...ooooooo....'],
+      a:    ['....pppppp....', '...ppp..ppp...', '..ppp....ppp..', '..ooo....ooo..', '..ooo....ooo..'],
+      b:    ['....pppppp....', '....pppppp....', '....pppppp....', '....oooooo....', '...ooooooo....']
+    }
+  };
+
+  function shadeHex(hex, amount) {
+    const n = parseInt(hex.slice(1), 16);
+    const t = amount < 0 ? 0 : 255;
+    const p = Math.abs(amount);
+    const ch = (v) => Math.round(v + (t - v) * p).toString(16).padStart(2, '0');
+    return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+  }
+
+  function playerPalette(shirt) {
+    return {
+      h: '#4b3327', H: '#6d4c39',
+      s: '#f4c9a0', d: '#d7a077',
+      e: '#20233a', r: '#ff9fbf', m: '#b06a52',
+      t: shirt, T: shadeHex(shirt, -0.3), l: shadeHex(shirt, 0.45),
+      p: '#3c4a72', P: '#2c3658',
+      o: '#252136',
+      k: '#ff8c42'
+    };
+  }
+
+  function distToBuilding(b, tx, ty) {
+    const dx = Math.max(b.x - tx, 0, tx - (b.x + b.w - 1));
+    const dy = Math.max(b.y - ty, 0, ty - (b.y + b.h - 1));
+    return Math.max(dx, dy);
+  }
+
   function hash(x, y) {
     let h = Math.imul(x + 31, 374761393) + Math.imul(y + 17, 668265263);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -206,14 +294,16 @@
 
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  function drawPattern(ctx, pattern, palette, px, py, scale) {
+  function drawPattern(ctx, pattern, palette, px, py, scale, flip) {
     for (let row = 0; row < pattern.length; row++) {
       const line = pattern[row];
-      for (let col = 0; col < line.length; col++) {
+      const width = line.length;
+      for (let col = 0; col < width; col++) {
         const key = line[col];
         if (key === '.' || !palette[key]) continue;
+        const x = flip ? px + (width - 1 - col) * scale : px + col * scale;
         ctx.fillStyle = palette[key];
-        ctx.fillRect(px + col * scale, py + row * scale, scale, scale);
+        ctx.fillRect(x, py + row * scale, scale, scale);
       }
     }
   }
@@ -504,7 +594,14 @@
       this.pos = { x: 0, y: 0 };
       this.cam = { x: 0, y: 0 };
       this.autoTarget = null;
+      this.path = null;
       this.pendingSecret = null;
+      this.pendingBuilding = null;
+      this.nearBuildingId = null;
+      this.inputEnabled = true;
+      this.facing = 'down';
+      this.moving = false;
+      this.walkPhase = 0;
       this.trail = [];
       this.trailTimer = 0;
       this.petPos = [];
@@ -543,18 +640,22 @@
       this.directions = directions;
 
       document.addEventListener('keydown', (e) => {
-        if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        if (!this.inputEnabled) return;
+        if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
         if (directions[e.code]) {
           e.preventDefault();
           this.keys.add(e.code);
           this.autoTarget = null;
+          this.path = null;
           this.pendingSecret = null;
+          this.pendingBuilding = null;
         }
       });
       document.addEventListener('keyup', (e) => this.keys.delete(e.code));
       window.addEventListener('blur', () => { this.keys.clear(); this.dpad.x = 0; this.dpad.y = 0; });
 
       this.canvas.addEventListener('pointerdown', (e) => {
+        if (!this.inputEnabled) return;
         if (e.button !== undefined && e.button !== 0) return;
         const rect = this.canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
@@ -563,13 +664,71 @@
       });
     }
 
+    setInputEnabled(enabled) {
+      this.inputEnabled = Boolean(enabled);
+      if (!this.inputEnabled) {
+        this.keys.clear();
+        this.dpad.x = 0;
+        this.dpad.y = 0;
+        this.autoTarget = null;
+        this.path = null;
+        this.pendingSecret = null;
+        this.pendingBuilding = null;
+      }
+    }
+
     setDpad(x, y) {
       this.dpad.x = x;
       this.dpad.y = y;
       if (x || y) {
         this.autoTarget = null;
+        this.path = null;
         this.pendingSecret = null;
+        this.pendingBuilding = null;
       }
+    }
+
+    // Поиск пути по клеткам (BFS) — чтобы обходить здания и деревья
+    findPath(sx, sy, gx, gy) {
+      if (sx === gx && sy === gy) return [];
+      const total = COLS * ROWS;
+      const prev = new Int32Array(total).fill(-1);
+      const seen = new Uint8Array(total);
+      const start = sy * COLS + sx;
+      const goal = gy * COLS + gx;
+      const queue = [start];
+      seen[start] = 1;
+      let head = 0;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      let found = false;
+      while (head < queue.length) {
+        const cur = queue[head++];
+        if (cur === goal) { found = true; break; }
+        const cx = cur % COLS;
+        const cy = (cur - cx) / COLS;
+        for (const [dx, dy] of dirs) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 1 || ny < 1 || nx >= COLS - 1 || ny >= ROWS - 1) continue;
+          const nk = ny * COLS + nx;
+          if (seen[nk]) continue;
+          if (nk !== goal && BLOCKED.has(`${nx},${ny}`)) continue;
+          seen[nk] = 1;
+          prev[nk] = cur;
+          queue.push(nk);
+        }
+      }
+      if (!found) return null;
+      const points = [];
+      let cur = goal;
+      while (cur !== start && cur !== -1) {
+        const cx = cur % COLS;
+        const cy = (cur - cx) / COLS;
+        points.push({ x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE });
+        cur = prev[cur];
+      }
+      points.reverse();
+      return points;
     }
 
     setState(city, self) {
@@ -580,12 +739,35 @@
       if (first) {
         this.pos.x = (self.x + 0.5) * TILE;
         this.pos.y = (self.y + 0.5) * TILE;
+        if (!this.canWalk(this.pos.x, this.pos.y)) {
+          const free = this.nearestFreeTile(self.x, self.y);
+          if (free) {
+            this.pos.x = (free.x + 0.5) * TILE;
+            this.pos.y = (free.y + 0.5) * TILE;
+            this.lastTile = { x: free.x, y: free.y };
+          }
+        }
         this.trail = [{ x: this.pos.x, y: this.pos.y }];
         this.petPos = (self.pets || []).map((_, i) => ({ x: this.pos.x - 20 * (i + 1), y: this.pos.y + 6 }));
-        this.lastTile = { x: self.x, y: self.y };
+        this.lastTile = this.grid;
         this.clampCamera(true);
         this.ready = true;
       }
+    }
+
+    nearestFreeTile(tx, ty) {
+      for (let r = 0; r <= 8; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const nx = tx + dx;
+            const ny = ty + dy;
+            if (nx < 1 || ny < 1 || nx >= COLS - 1 || ny >= ROWS - 1) continue;
+            if (!BLOCKED.has(`${nx},${ny}`)) return { x: nx, y: ny };
+          }
+        }
+      }
+      return null;
     }
 
     syncPlotBlocking() {
@@ -610,7 +792,7 @@
           cur.tx = wx;
           cur.ty = wy;
         } else {
-          this.others.set(p.id, { data: p, x: wx, y: wy, tx: wx, ty: wy });
+          this.others.set(p.id, { data: p, x: wx, y: wy, tx: wx, ty: wy, facing: 'down', moving: false, walkPhase: 0 });
         }
       }
       for (const id of [...this.others.keys()]) {
@@ -652,10 +834,11 @@
     }
 
     handleClick(wx, wy) {
-      if (!this.city || !this.self) return;
+      if (!this.city || !this.self || !this.inputEnabled) return;
       const tx = Math.floor(wx / TILE);
       const ty = Math.floor(wy / TILE);
 
+      const g = this.grid;
       const secret = this.city.secrets.find((s) => !s.claimed && Math.abs(s.x - tx) <= 1 && Math.abs(s.y - ty) <= 1);
       if (secret) {
         const sx = (secret.x + 0.5) * TILE;
@@ -663,8 +846,37 @@
         if (Math.hypot(this.pos.x - sx, this.pos.y - sy) <= 56) {
           this.cb.onSecret?.(secret.id);
         } else {
-          this.autoTarget = { x: sx, y: sy };
+          const path = this.findPath(g.x, g.y, secret.x, secret.y);
+          this.path = path && path.length ? path : null;
+          this.autoTarget = this.path ? null : { x: sx, y: sy };
           this.pendingSecret = secret.id;
+          this.pendingBuilding = null;
+        }
+        return;
+      }
+
+      // клик по зданию — идём к двери и входим
+      const building = (this.city.buildings || []).find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h);
+      if (building) {
+        if (distToBuilding(building, g.x, g.y) <= 1) {
+          this.autoTarget = null;
+          this.path = null;
+          this.cb.onEnterBuilding?.(building.id);
+        } else {
+          const doorX = (building.x + building.w / 2) * TILE;
+          const doorY = (building.y + building.h) * TILE + TILE / 2;
+          const doorTx = clamp(Math.floor(doorX / TILE), 0, COLS - 1);
+          const doorTy = clamp(building.y + building.h, 0, ROWS - 1);
+          const path = this.findPath(g.x, g.y, doorTx, doorTy);
+          if (path) {
+            this.path = path.concat([{ x: doorX, y: doorY }]);
+            this.autoTarget = null;
+          } else {
+            this.path = null;
+            this.autoTarget = { x: doorX, y: doorY };
+          }
+          this.pendingBuilding = building.id;
+          this.pendingSecret = null;
         }
         return;
       }
@@ -680,41 +892,81 @@
       }
 
       this.autoTarget = { x: clamp(wx, TILE, WORLD_W - TILE), y: clamp(wy, TILE, WORLD_H - TILE) };
+      this.path = null;
       this.pendingSecret = null;
+      this.pendingBuilding = null;
+    }
+
+    updateFacing(dx, dy) {
+      if (Math.abs(dx) > Math.abs(dy) * 1.1) this.facing = dx > 0 ? 'right' : 'left';
+      else if (Math.abs(dy) > 0.001) this.facing = dy > 0 ? 'down' : 'up';
     }
 
     update(dt) {
       if (!this.ready) return;
       this.anim += dt;
 
-      let dx = 0;
-      let dy = 0;
-      for (const code of this.keys) {
-        const dir = this.directions[code];
-        if (dir) { dx += dir[0]; dy += dir[1]; }
-      }
-      dx += this.dpad.x;
-      dy += this.dpad.y;
+      const beforeX = this.pos.x;
+      const beforeY = this.pos.y;
 
-      if (dx || dy) {
-        this.autoTarget = null;
-        this.pendingSecret = null;
-        const len = Math.hypot(dx, dy) || 1;
-        this.tryMove(dx / len * SPEED * dt, dy / len * SPEED * dt);
-      } else if (this.autoTarget) {
-        const tx = this.autoTarget.x;
-        const ty = this.autoTarget.y;
-        const ddx = tx - this.pos.x;
-        const ddy = ty - this.pos.y;
-        const dist = Math.hypot(ddx, ddy);
-        if (dist < 5) {
+      if (this.inputEnabled) {
+        let dx = 0;
+        let dy = 0;
+        for (const code of this.keys) {
+          const dir = this.directions[code];
+          if (dir) { dx += dir[0]; dy += dir[1]; }
+        }
+        dx += this.dpad.x;
+        dy += this.dpad.y;
+
+        if (dx || dy) {
           this.autoTarget = null;
-        } else {
-          const step = Math.min(dist, SPEED * dt);
-          const moved = this.tryMove(ddx / dist * step, ddy / dist * step);
-          if (!moved) this.autoTarget = null;
+          this.path = null;
+          this.pendingSecret = null;
+          this.pendingBuilding = null;
+          this.updateFacing(dx, dy);
+          const len = Math.hypot(dx, dy) || 1;
+          this.tryMove(dx / len * SPEED * dt, dy / len * SPEED * dt);
+        } else if (this.path && this.path.length) {
+          const pt = this.path[0];
+          const ddx = pt.x - this.pos.x;
+          const ddy = pt.y - this.pos.y;
+          const dist = Math.hypot(ddx, ddy);
+          if (dist < 6) {
+            this.path.shift();
+            if (!this.path.length) this.path = null;
+          } else {
+            this.updateFacing(ddx, ddy);
+            const step = Math.min(dist, SPEED * dt);
+            const moved = this.tryMove(ddx / dist * step, ddy / dist * step);
+            if (!moved) {
+              this.path = null;
+              this.autoTarget = null;
+              this.pendingBuilding = null;
+            }
+          }
+        } else if (this.autoTarget) {
+          const tx = this.autoTarget.x;
+          const ty = this.autoTarget.y;
+          const ddx = tx - this.pos.x;
+          const ddy = ty - this.pos.y;
+          const dist = Math.hypot(ddx, ddy);
+          if (dist < 5) {
+            this.autoTarget = null;
+          } else {
+            this.updateFacing(ddx, ddy);
+            const step = Math.min(dist, SPEED * dt);
+            const moved = this.tryMove(ddx / dist * step, ddy / dist * step);
+            if (!moved) {
+              this.autoTarget = null;
+              this.pendingBuilding = null;
+            }
+          }
         }
       }
+
+      this.moving = Math.hypot(this.pos.x - beforeX, this.pos.y - beforeY) > 0.35;
+      if (this.moving) this.walkPhase += dt;
 
       // автоподбор секрета, к которому шли
       if (this.pendingSecret) {
@@ -731,6 +983,35 @@
             this.cb.onSecret?.(id);
           }
         }
+      }
+
+      const tile = this.grid;
+
+      // вход в здание, к которому шли
+      if (this.pendingBuilding) {
+        const b = (this.city.buildings || []).find((x) => x.id === this.pendingBuilding);
+        if (!b) {
+          this.pendingBuilding = null;
+        } else if (distToBuilding(b, tile.x, tile.y) <= 1) {
+          const id = this.pendingBuilding;
+          this.pendingBuilding = null;
+          this.autoTarget = null;
+          this.path = null;
+          this.cb.onEnterBuilding?.(id);
+        }
+      }
+
+      // ближайшее здание: показываем кнопку «Войти»
+      let near = null;
+      let best = 99;
+      for (const b of this.city.buildings || []) {
+        const d = distToBuilding(b, tile.x, tile.y);
+        if (d <= 1 && d < best) { best = d; near = b; }
+      }
+      const nearId = near ? near.id : null;
+      if (nearId !== this.nearBuildingId) {
+        this.nearBuildingId = nearId;
+        this.cb.onNearBuilding?.(near);
       }
 
       // след для питомцев
@@ -761,13 +1042,22 @@
       // интерполяция других игроков
       const ko = 1 - Math.exp(-10 * dt);
       for (const o of this.others.values()) {
+        const px0 = o.x;
+        const py0 = o.y;
         o.x += (o.tx - o.x) * ko;
         o.y += (o.ty - o.y) * ko;
+        const ddx = o.x - px0;
+        const ddy = o.y - py0;
+        o.moving = Math.hypot(ddx, ddy) > 0.08;
+        if (o.moving) {
+          o.walkPhase += dt;
+          if (Math.abs(ddx) > Math.abs(ddy) * 1.1) o.facing = ddx > 0 ? 'right' : 'left';
+          else if (Math.abs(ddy) > 0.001) o.facing = ddy > 0 ? 'down' : 'up';
+        }
       }
 
       this.clampCamera(false, dt);
 
-      const tile = this.grid;
       if (tile.x !== this.lastTile.x || tile.y !== this.lastTile.y) {
         this.lastTile = tile;
         this.cb.onMove?.(tile.x, tile.y);
@@ -970,16 +1260,24 @@
       }
     }
 
+    drawCharacter(ctx, cx, cy, shirt, facing, moving, walkPhase) {
+      const base = facing === 'right' || facing === 'left' ? 'left' : (facing === 'up' ? 'up' : 'down');
+      const legsKind = base === 'left' ? 'side' : 'front';
+      const frame = moving ? (Math.floor((walkPhase || 0) * 9) % 2 === 0 ? 'a' : 'b') : 'idle';
+      const pattern = CHAR_TOP[base].concat(CHAR_LEGS[legsKind][frame]);
+      const w = 14 * CHAR_SCALE;
+      const h = pattern.length * CHAR_SCALE;
+      const px = Math.round(cx) - w / 2;
+      const py = Math.round(cy) - h;
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.fillRect(px + 4, Math.round(cy) - 4, w - 8, 6);
+      drawPattern(ctx, pattern, playerPalette(shirt), px, py, CHAR_SCALE, facing === 'right');
+      return py;
+    }
+
     drawSelf(ctx) {
-      const bob = Math.round(Math.sin(this.anim * 7) * 1);
-      const px = Math.round(this.pos.x) - 12;
-      const py = Math.round(this.pos.y) - 20 + bob;
-      ctx.fillStyle = 'rgba(0,0,0,.28)';
-      ctx.fillRect(px + 2, py + 25, 20, 5);
-      drawPattern(ctx, SPRITES.player, { 0: '#3b3a5c', 1: '#f0c39a', 2: '#2d3444' }, px, py, 3);
       const shirt = SHIRTS[hashStr(this.self.id) % SHIRTS.length];
-      ctx.fillStyle = shirt;
-      ctx.fillRect(px + 3, py + 18, 18, 3);
+      const topY = this.drawCharacter(ctx, this.pos.x, this.pos.y, shirt, this.facing, this.moving, this.walkPhase);
 
       const pets = this.self.pets || [];
       for (let i = 0; i < pets.length; i++) {
@@ -987,25 +1285,19 @@
         if (!p) continue;
         this.drawPet(ctx, pets[i].type, p.x, p.y, i);
       }
-      this.drawNameTag(ctx, this.pos.x, py - 8, this.self.name, '#ffcc66');
+      this.drawNameTag(ctx, this.pos.x, topY - 4, this.self.name, '#ffcc66');
     }
 
     drawOther(ctx, o) {
       const p = o.data;
-      const bob = Math.round(Math.sin(this.anim * 7 + p.x) * 1);
-      const px = Math.round(o.x) - 12;
-      const py = Math.round(o.y) - 20 + bob;
-      ctx.fillStyle = 'rgba(0,0,0,.28)';
-      ctx.fillRect(px + 2, py + 25, 20, 5);
-      drawPattern(ctx, SPRITES.player, { 0: '#3b3a5c', 1: '#f0c39a', 2: '#2d3444' }, px, py, 3);
-      ctx.fillStyle = SHIRTS[hashStr(p.id) % SHIRTS.length];
-      ctx.fillRect(px + 3, py + 18, 18, 3);
+      const shirt = SHIRTS[hashStr(p.id) % SHIRTS.length];
+      const topY = this.drawCharacter(ctx, o.x, o.y, shirt, o.facing || 'down', o.moving, o.walkPhase || 0);
 
       (p.pets || []).forEach((type, i) => {
         const bobP = Math.round(Math.sin(this.anim * 6 + i * 1.7) * 1.5);
         this.drawPet(ctx, type, o.x - 18 * (i + 1), o.y + 6 + bobP, i);
       });
-      this.drawNameTag(ctx, o.x, py - 8, p.name, '#7ec8ff');
+      this.drawNameTag(ctx, o.x, topY - 4, p.name, '#7ec8ff');
     }
 
     drawPet(ctx, type, x, y, i) {
