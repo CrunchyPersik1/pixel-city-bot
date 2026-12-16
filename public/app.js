@@ -4,14 +4,19 @@
   const tg = window.Telegram && window.Telegram.WebApp;
   const $ = (id) => document.getElementById(id);
   const PET_EMOJI = { cat: '🐱', dog: '🐶', fox: '🦊', slime: '🟢', dragon: '🐲' };
+  const TAB_TITLES = { house: 'Мой дом', pets: 'Питомцы', secrets: 'Секреты', feed: 'Лента города' };
 
   let token = '';
   let self = null;
   let city = null;
   let feed = [];
+  let onlinePlayers = [];
+  let onlineCount = 1;
   let game = null;
-  let activeTab = 'house';
+  let activeTab = null;
+  let lastSentTile = '';
   let moveTimer = null;
+  let pollTimer = null;
 
   async function api(path, options = {}) {
     const res = await fetch(path, {
@@ -32,37 +37,72 @@
     el.textContent = message;
     el.classList.add('show');
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => el.classList.remove('show'), 2400);
+    toast.timer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
   function haptic(type) {
-    try {
-      tg?.HapticFeedback?.notificationOccurred?.(type || 'success');
-    } catch { /* ignored */ }
+    try { tg?.HapticFeedback?.notificationOccurred?.(type || 'success'); } catch { /* ignored */ }
+  }
+
+  function toastError(message) {
+    toast(message);
+    haptic('error');
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function timeAgo(timestamp) {
+    const minutes = Math.max(0, Math.floor((Date.now() - Number(timestamp || 0)) / 60000));
+    if (minutes < 1) return 'только что';
+    if (minutes < 60) return `${minutes} мин назад`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} ч назад`;
+    return `${Math.floor(hours / 24)} дн назад`;
   }
 
   function renderHUD() {
     $('coins').textContent = self.coins;
     $('secrets-count').textContent = `${self.secrets}/${city.secrets.length}`;
-    $('user-name').textContent = self.name;
-    $('avatar').textContent = (self.name || 'Г')[0].toUpperCase();
+    $('online-count').textContent = onlineCount;
   }
 
-  function renderTabs() {
-    document.querySelectorAll('.tab').forEach((tab) => {
-      tab.classList.toggle('active', tab.dataset.tab === activeTab);
+  // ---------- Вкладки / панель ----------
+  function setTab(tab) {
+    if (activeTab === tab) {
+      closeDrawer();
+      return;
+    }
+    activeTab = tab;
+    $('drawer-title').textContent = TAB_TITLES[tab] || '';
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
     });
+    $('drawer').classList.add('open');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    renderTab();
   }
 
-  function timeAgo(ts) {
-    const mins = Math.floor((Date.now() - ts) / 60000);
-    if (mins < 1) return 'только что';
-    if (min < 60) return `${mins} мин назад`;
-    return `${Math.floor(mins / 60)} ч назад`;
+  function closeDrawer() {
+    activeTab = null;
+    $('drawer').classList.remove('open');
+    $('drawer').setAttribute('aria-hidden', 'true');
+    document.querySelectorAll('.tab-btn').forEach((btn) => btn.classList.remove('active'));
+  }
+
+  function renderTab() {
+    if (!activeTab) return;
+    if (activeTab === 'house') renderHouse();
+    else if (activeTab === 'pets') renderPets();
+    else if (activeTab === 'secrets') renderSecrets();
+    else renderFeed();
+    renderHUD();
   }
 
   function renderHouse() {
-    const shop = city.shop || {};
     const costs = city.houseCosts || [0, 60, 120, 180];
     const level = self.houseLevel;
     const maxed = level >= 4;
@@ -77,34 +117,37 @@
             <div class="big-value">${level}<span style="font-size:14px;color:var(--muted)"> / 4</span></div>
             <div class="muted" style="margin-top:6px">${titles[level - 1] || 'Дом'}</div>
           </div>
-          <div style="font-size:38px">${['🛖','🏠','🏡','🏰'][level - 1] || '🏠'}</div>
+          <div style="font-size:40px">${['🛖', '🏠', '🏡', '🏰'][level - 1] || '🏠'}</div>
         </div>
-        <div class="level-pips">${[1,2,3,4].map((n) => `<div class="pip ${n <= level ? 'on' : ''}"></div>`).join('')}</div>
-        <div class="muted">Каждый уровень меняет внешний вид дома на карте.</div>
+        <div class="level-pips">${[1, 2, 3, 4].map((n) => `<div class="pip ${n <= level ? 'on' : ''}"></div>`).join('')}</div>
+        <div class="muted">Каждый уровень меняет внешний вид дома прямо на карте города.</div>
       </div>
-      <button class="btn primary" id="upgrade-house" ${maxLevel() ? 'disabled' : ''}>
-        ${maxLevel() ? 'Максимальный уровень' : `Улучшить за ${cost} ◆`}
+      <button class="btn primary" id="upgrade-house" ${maxed ? 'disabled' : ''}>
+        ${maxed ? 'Максимальный уровень' : `Улучшить за ${cost} ◆`}
       </button>
-      <div class="card">
+      <div class="card" style="margin-top:12px">
         <div class="section-title">Как играть</div>
-        <div class="muted" style="line-height:1.6">
-          Ищи на карте розовые звёздочки — это секреты.<br>
-          Подойди поближе и нажми на них, чтобы найти секрет и получить 30 монет.<br>
-          Монеты тратятся на дом и питомцев.
+        <div class="muted">
+          ✦ Розовые звёздочки на карте — секреты. Подойди и нажми на них: +30 монет.<br>
+          🐾 Монеты тратятся на улучшение дома и новых питомцев.<br>
+          👥 Другие игроки видны на карте в реальном времени — город общий.
         </div>
       </div>`;
 
     $('upgrade-house').addEventListener('click', async () => {
-      const data = await api('/api/house', { method: 'POST', body: {} });
-      if (data.error) return toastError(data.error);
-      self.coins = data.coins;
-      self.houseLevel = data.level;
-      city.residents.find((r) => r.id === self.id).level = data.level;
-      game.setState(city, self);
-      renderHUD();
-      renderTab();
-      toast(`Дом улучшен! Уровень ${data.level}`);
-      haptic('success');
+      try {
+        const data = await api('/api/house', { method: 'POST', body: {} });
+        self.coins = data.coins;
+        self.houseLevel = data.level;
+        const me = city.residents.find((r) => r.id === self.id);
+        if (me) me.level = data.level;
+        game.setState(city, self);
+        renderTab();
+        toast(`Дом улучшен! Уровень ${data.level}`);
+        haptic('success');
+      } catch (err) {
+        toastError(err.message);
+      }
     });
   }
 
@@ -133,30 +176,35 @@
       ${pets || '<div class="muted">Пока нет питомцев.</div>'}
       <div class="section-title" style="margin-top:18px">Магазин</div>
       <div class="shop-grid">${shop}</div>
-      <div class="muted" style="margin-top:12px">Переименуй питомца — и он откликнется по-новому.</div>`;
+      <div class="muted" style="margin-top:12px">Питомцев можно найти и в боте: «Исследовать кафе», «Парк» и другие места.</div>`;
 
     document.querySelectorAll('[data-buy]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const data = await api('/api/pet', { method: 'POST', body: { action: 'buy', type: btn.dataset.buy } });
-        if (data.error) return toastError(data.error);
-        self.coins = data.coins;
-        self.pets.push(data.pet);
-        game.setState(city, self);
-        renderHUD();
-        renderTab();
-        toast(`${data.pet.name} присоединился!`);
-        haptic('success');
+        try {
+          const data = await api('/api/pet', { method: 'POST', body: { action: 'buy', type: btn.dataset.buy } });
+          self.coins = data.coins;
+          self.pets.push(data.pet);
+          game.setState(city, self);
+          renderTab();
+          toast(`${data.pet.name} присоединился!`);
+          haptic('success');
+        } catch (err) {
+          toastError(err.message);
+        }
       });
     });
 
     document.querySelectorAll('[data-pet]').forEach((input) => {
       input.addEventListener('change', async () => {
-        const data = await api('/api/pet', { method: 'POST', body: { action: 'rename', id: input.dataset.pet, name: input.value } });
-        if (data.error) return toastError(data.error);
-        const pet = self.pets.find((p) => p.id === data.pet.id);
-        if (pet) pet.name = data.pet.name;
-        renderTab();
-        toast('Имя обновлено');
+        try {
+          const data = await api('/api/pet', { method: 'POST', body: { action: 'rename', id: input.dataset.pet, name: input.value } });
+          const pet = self.pets.find((p) => p.id === data.pet.id);
+          if (pet) pet.name = data.pet.name;
+          renderTab();
+          toast('Имя обновлено');
+        } catch (err) {
+          toastError(err.message);
+        }
       });
     });
   }
@@ -179,6 +227,9 @@
   }
 
   function renderFeed() {
+    const pills = onlinePlayers.length
+      ? onlinePlayers.map((p) => `<span class="online-pill"><i></i>${escapeHtml(p.name)}</span>`).join('')
+      : '<span class="muted">Пока только ты. Позови друзей!</span>';
     const items = feed.length ? feed.map((f) => `
       <div class="feed-item">
         <b>${escapeHtml(f.name)}</b> нашёл секрет:<br>${escapeHtml(f.text)}
@@ -186,42 +237,16 @@
       </div>`).join('') : '<div class="muted">Пока никто не находил секреты. Будь первым!</div>';
 
     $('tab-content').innerHTML = `
+      <div class="card">
+        <div class="section-title">Сейчас в городе · ${onlineCount}</div>
+        <div class="online-list">${pills}</div>
+      </div>
       <div class="section-title">Городская лента</div>
       ${items}`;
   }
 
-  function timeAgo(timestamp) {
-    const minutes = Math.max(0, Math.floor((Date.now() - Number(timestamp || 0)) / 60000));
-    if (minutes < 1) return 'только что';
-    if (minutes < 60) return `${minutes} мин назад`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} ч назад`;
-    return `${Math.floor(hours / 24)} дн назад`;
-  }
-
-  function maxLevel() { return self.houseLevel >= 4; }
-
-  function escapeHtml(str) {
-    return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-  }
-
-  function renderTab() {
-    renderTabs();
-    if (activeTab === 'house') renderHouse();
-    else if (activeTab === 'pets') renderPets();
-    else if (activeTab === 'secrets') renderSecrets();
-    else renderFeed();
-    renderHUD();
-  }
-
-  function toastError(message) {
-    toast(message);
-    haptic('error');
-  }
-
-  function showSecret(text, reward) {
+  // ---------- Секреты ----------
+  function showSecret(text) {
     $('secret-text').textContent = text;
     $('secret-modal').classList.add('open');
     haptic('success');
@@ -230,7 +255,6 @@
   async function claimSecret(id) {
     try {
       const data = await api('/api/secret', { method: 'POST', body: { id } });
-      if (data.error) return toastError(data.error);
       if (data.already) return toast('Этот секрет уже найден');
       const secret = city.secrets.find((s) => s.id === id);
       if (secret) {
@@ -241,26 +265,105 @@
       self.secrets += 1;
       game.setState(city, self);
       renderHUD();
-      renderTab();
-      showSecret(data.text, data.reward);
+      if (activeTab) renderTab();
+      showSecret(data.text);
     } catch (err) {
       toastError(err.message);
     }
   }
 
+  // ---------- Мультиплеер ----------
+  async function pollPlayers() {
+    if (!token) return;
+    try {
+      const data = await api('/api/players');
+      onlineCount = data.online || 1;
+      onlinePlayers = data.players || [];
+      if (data.residents) {
+        city.residents = data.residents;
+        game.setState(city, self);
+      }
+      if (data.feed) {
+        feed = data.feed;
+        if (activeTab === 'feed') renderFeed();
+      }
+      game.setPlayers(onlinePlayers);
+      renderHUD();
+    } catch { /* временная ошибка сети — просто пробуем снова */ }
+  }
+
+  function startMultiplayer() {
+    pollPlayers();
+    clearInterval(pollTimer);
+    pollTimer = setInterval(pollPlayers, 1500);
+  }
+
+  // ---------- Фуллскрин ----------
+  function toggleFullscreen() {
+    const el = document.documentElement;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => toast('Фуллскрин недоступен в этом окне'));
+    } else {
+      toast('Фуллскрин недоступен в этом окне');
+    }
+  }
+
+  function updateFullscreenIcon() {
+    const btn = $('fullscreen-btn');
+    if (btn) btn.textContent = document.fullscreenElement ? '🗗' : '⛶';
+    if (game) setTimeout(() => game.resize(), 120);
+  }
+
+  // ---------- Ввод: dpad ----------
+  function bindDpad() {
+    const dpad = $('dpad');
+    const state = { up: false, down: false, left: false, right: false };
+    const apply = () => {
+      const x = (state.right ? 1 : 0) - (state.left ? 1 : 0);
+      const y = (state.down ? 1 : 0) - (state.up ? 1 : 0);
+      game.setDpad(x, y);
+    };
+    dpad.querySelectorAll('.dpad-btn').forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const on = (e) => {
+        e.preventDefault();
+        state[dir] = true;
+        apply();
+        try { btn.setPointerCapture(e.pointerId); } catch { /* ignored */ }
+      };
+      const off = () => {
+        state[dir] = false;
+        apply();
+      };
+      btn.addEventListener('pointerdown', on);
+      btn.addEventListener('pointerup', off);
+      btn.addEventListener('pointercancel', off);
+      btn.addEventListener('lostpointercapture', off);
+    });
+  }
+
   function setup() {
     $('tabs').addEventListener('click', (e) => {
-      const tab = e.target.closest('.tab');
-      if (!tab) return;
-      activeTab = tab.dataset.tab;
-      renderTab();
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      setTab(btn.dataset.tab);
+    });
+    $('drawer-close').addEventListener('click', closeDrawer);
+    $('fullscreen-btn').addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', updateFullscreenIcon);
+    document.addEventListener('keydown', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.code === 'KeyF') toggleFullscreen();
+      if (e.code === 'Escape') {
+        $('secret-modal').classList.remove('open');
+        closeDrawer();
+      }
     });
     $('secret-close').addEventListener('click', () => $('secret-modal').classList.remove('open'));
     $('secret-modal').addEventListener('click', (e) => {
       if (e.target === $('secret-modal')) $('secret-modal').classList.remove('open');
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') $('secret-modal').classList.remove('open');
     });
   }
 
@@ -279,31 +382,32 @@
     city = auth.city;
     feed = auth.feed || [];
 
-    const canvas = $('city');
-    game = new window.PixelGame(canvas, {
+    game = new window.PixelGame($('city'), $('stage'), {
       onMove: (x, y) => {
-        $('coords').textContent = `${x}, ${y}`;
+        const key = `${x},${y}`;
+        if (key === lastSentTile) return;
+        lastSentTile = key;
         clearTimeout(moveTimer);
         moveTimer = setTimeout(() => {
           api('/api/move', { method: 'POST', body: { x, y } }).catch(() => {});
-        }, 180);
+        }, 120);
       },
       onSecret: (id) => claimSecret(id),
       onHouse: () => {
-        activeTab = 'house';
-        renderTab();
+        if (activeTab !== 'house') setTab('house');
         toast('Это твой дом. Улучши его!');
       }
     });
     game.setState(city, self);
     game.start();
+    window.__pixelGame = game;
+    bindDpad();
 
-    const built = city.width * 25;
-    canvas.style.maxWidth = `${built}px`;
-    renderTab();
-
+    renderHUD();
     $('boot').classList.add('hide');
     setTimeout(() => $('boot')?.remove(), 400);
+
+    startMultiplayer();
 
     if (!initData) {
       setTimeout(() => toast('Демо-режим. Открой @Mir_pixelbot в Telegram, чтобы играть в своём аккаунте'), 900);
@@ -311,6 +415,7 @@
   }
 
   boot().catch((err) => {
-    $('boot-sub').textContent = `Не удалось загрузить город: ${err.message}`;
+    const sub = $('boot-sub');
+    if (sub) sub.textContent = `Не удалось загрузить город: ${err.message}`;
   });
 })();
