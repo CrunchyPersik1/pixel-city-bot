@@ -65,7 +65,8 @@ const STRANGE_PETS = {
   ghost:   { label: 'Свечка-Призрак', cost: 3, desc: 'Горит фиолетовым огоньком и совсем не страшный.' }
 };
 
-// Головоломки в потайных комнатах: чем лучше дом — тем сложнее поле
+// Тайники с головоломками: в каждом здании свой тайник, сложность зависит от заведения
+// 1 — 3×3 / 3 нажатия, 2 — 3×3 / 5, 3 — 4×4 / 6, 4 — 4×4 / 8
 const PUZZLE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const PUZZLE_CONFIG = {
   1: { size: 3, presses: 3 },
@@ -73,6 +74,14 @@ const PUZZLE_CONFIG = {
   3: { size: 4, presses: 6 },
   4: { size: 4, presses: 8 }
 };
+const BUILDING_PUZZLE_LEVEL = {
+  cafe: 1, bakery: 1, post: 1,
+  market: 2, library: 2, petshop: 2,
+  school: 3, clinic: 3, cinema: 3,
+  mall: 4, bank: 4, oddshop: 4
+};
+// Порядок задания: от простых тайников к сложным
+const QUEST_ORDER = ['cafe', 'bakery', 'post', 'market', 'library', 'petshop', 'school', 'clinic', 'cinema', 'mall', 'bank', 'oddshop'];
 
 const EXPLORE_SPOTS = {
   cafe: {
@@ -351,6 +360,7 @@ function publicUser(user) {
     houseLevel: user.houseLevel,
     pets: user.pets,
     strangePets: user.strangePets || [],
+    puzzles: Object.keys(user.puzzleDone || {}),
     secrets: user.secrets.length,
     x: user.x,
     y: user.y,
@@ -380,6 +390,9 @@ function cityFor(user) {
     shop: PET_TYPES,
     strange: STRANGE_PETS,
     puzzle: { cooldown: PUZZLE_COOLDOWN_MS / 1000, config: PUZZLE_CONFIG },
+    puzzleLevels: BUILDING_PUZZLE_LEVEL,
+    questOrder: QUEST_ORDER,
+    quest: questFor(user),
     houseCosts: [0, 60, 120, 180],
     plots: PLOTS.map((p, index) => ({ ...p, index })),
     secrets: SECRETS.map((s) => ({
@@ -434,8 +447,6 @@ function houseInfo(plotIndex, owner, viewer) {
   const level = Math.max(1, Math.min(4, owner.houseLevel || 1));
   const spec = HOUSE_LEVELS[level];
   const isOwn = owner.id === viewer.id;
-  const cfg = PUZZLE_CONFIG[level];
-  const pz = puzzleStatus(viewer, plotIndex);
   return {
     plot: plotIndex,
     mapSeed: plotIndex * 131 + 17,
@@ -449,15 +460,6 @@ function houseInfo(plotIndex, owner, viewer) {
     desc: spec.desc,
     pets: allPetTypes(owner),
     petNames: owner.pets.map((p) => p.name).concat((owner.strangePets || []).map((id) => (STRANGE_PETS[id] && STRANGE_PETS[id].label) || 'Странный питомец')),
-    puzzle: {
-      level,
-      size: cfg.size,
-      presses: cfg.presses,
-      reward: 1,
-      cooldown: Math.round(PUZZLE_COOLDOWN_MS / 1000),
-      available: pz.available,
-      nextIn: pz.nextIn
-    },
     action: isOwn
       ? { label: spec.action.label, kind: 'house', cooldown: spec.action.cooldown }
       : { label: '🐾 Погладить питомцев', kind: 'visit', cooldown: 0 }
@@ -494,10 +496,63 @@ function generatePuzzle(size, presses) {
   return board;
 }
 
-function puzzleStatus(user, plotIndex) {
-  const last = (user.puzzleDone && user.puzzleDone[plotIndex]) || 0;
+// Ключ в puzzleDone — id здания (например, 'school'), кулдаун 24 часа для каждого здания
+function puzzleStatus(user, buildingId) {
+  const last = (user.puzzleDone && user.puzzleDone[buildingId]) || 0;
   const nextIn = Math.max(0, Math.ceil((PUZZLE_COOLDOWN_MS - (Date.now() - last)) / 1000));
   return { nextIn, available: nextIn <= 0 };
+}
+
+function buildingEmoji(building) {
+  const interior = INTERIORS[building.type];
+  return (interior && interior.emoji) || '🏠';
+}
+
+// Задание: ведёт игрока к следующему зданию, где ещё не разгадан тайник
+function questFor(user) {
+  const buildings = QUEST_ORDER
+    .map((id) => ENTERABLE_BUILDINGS.find((b) => b.id === id))
+    .filter(Boolean);
+  const total = buildings.length;
+  const solved = user.puzzleDone || {};
+  const solvedCount = buildings.filter((b) => solved[b.id]).length;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!puzzleStatus(user, b.id).available) continue;
+    const level = BUILDING_PUZZLE_LEVEL[b.id] || 1;
+    const cfg = PUZZLE_CONFIG[level];
+    return {
+      total,
+      solvedCount,
+      done: false,
+      step: i + 1,
+      nextIn: 0,
+      current: {
+        id: b.id,
+        name: b.name,
+        emoji: buildingEmoji(b),
+        x: b.x, y: b.y, w: b.w, h: b.h,
+        level,
+        size: cfg.size,
+        presses: cfg.presses,
+        reward: 1
+      }
+    };
+  }
+  let soonest = null;
+  for (const b of buildings) {
+    const st = puzzleStatus(user, b.id);
+    if (!soonest || st.nextIn < soonest.nextIn) soonest = { b, nextIn: st.nextIn };
+  }
+  return {
+    total,
+    solvedCount,
+    done: true,
+    step: 0,
+    nextIn: soonest ? soonest.nextIn : 0,
+    current: null,
+    next: soonest ? { id: soonest.b.id, name: soonest.b.name, emoji: buildingEmoji(soonest.b) } : null
+  };
 }
 
 function formatDuration(sec) {
@@ -671,58 +726,61 @@ app.post('/api/house/action', (req, res) => {
   });
 });
 
-// ---------- Потайная комната: головоломка за радужную монету ----------
+// ---------- Тайники в зданиях: головоломка за радужную монету ----------
 function puzzleContext(req, res) {
   const user = getUserFromRequest(req);
   if (!user) { res.status(401).json({ error: 'Unauthorized' }); return null; }
-  const plotIndex = Number(req.body?.plot);
-  const plot = Number.isInteger(plotIndex) ? PLOTS[plotIndex] : null;
-  if (!plot) { res.status(404).json({ error: 'Участок не найден' }); return null; }
-  if (distanceToBuilding(user, plotRect(plot)) > 2) {
-    res.status(400).json({ error: 'Ты уже не у двери дома' });
+  const building = ENTERABLE_BUILDINGS.find((b) => b.id === String(req.body?.id || ''));
+  if (!building) { res.status(404).json({ error: 'Здание не найдено' }); return null; }
+  if (distanceToBuilding(user, building) > 2) {
+    res.status(400).json({ error: 'Ты уже не у двери здания' });
     return null;
   }
-  const owner = houseOwnerFor(plotIndex, user);
-  if (!owner) { res.status(404).json({ error: 'Этот дом пока пустует' }); return null; }
-  return { user, plotIndex, plot, owner };
+  const level = BUILDING_PUZZLE_LEVEL[building.id] || 1;
+  const cfg = PUZZLE_CONFIG[level];
+  return { user, building, level, cfg };
 }
 
-app.post('/api/house/puzzle/start', (req, res) => {
+app.post('/api/building/puzzle/start', (req, res) => {
   const ctx = puzzleContext(req, res);
   if (!ctx) return;
-  const { user, plotIndex, owner } = ctx;
-  const ps = puzzleStatus(user, plotIndex);
+  const { user, building, level, cfg } = ctx;
+  const ps = puzzleStatus(user, building.id);
   if (!ps.available) {
     return res.status(429).json({
-      error: `Головоломка уже разгадана. Возвращайся через ${formatDuration(ps.nextIn)}.`,
-      cooldown: ps.nextIn
+      error: `Тайник уже разгадан. Возвращайся через ${formatDuration(ps.nextIn)}.`,
+      cooldown: ps.nextIn,
+      quest: questFor(user)
     });
   }
-  const level = Math.max(1, Math.min(4, owner.houseLevel || 1));
-  const cfg = PUZZLE_CONFIG[level];
   const board = generatePuzzle(cfg.size, cfg.presses);
   const id = `pz-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
-  user.puzzle = { id, plot: plotIndex, size: cfg.size, board };
+  user.puzzle = { id, building: building.id, size: cfg.size, board };
   saveDb();
   res.json({
     ok: true,
-    puzzle: { id, plot: plotIndex, level, size: cfg.size, board, reward: 1, presses: cfg.presses }
+    puzzle: {
+      id, building: building.id, name: building.name, level,
+      size: cfg.size, board, reward: 1, presses: cfg.presses
+    },
+    quest: questFor(user)
   });
 });
 
-app.post('/api/house/puzzle/solve', (req, res) => {
+app.post('/api/building/puzzle/solve', (req, res) => {
   const ctx = puzzleContext(req, res);
   if (!ctx) return;
-  const { user, plotIndex } = ctx;
+  const { user, building } = ctx;
   const active = user.puzzle;
-  if (!active || active.id !== String(req.body?.id || '') || active.plot !== plotIndex) {
+  if (!active || active.id !== String(req.body?.puzzle || '') || active.building !== building.id) {
     return res.status(400).json({ error: 'Головоломка устарела — открой её заново' });
   }
-  const ps = puzzleStatus(user, plotIndex);
+  const ps = puzzleStatus(user, building.id);
   if (!ps.available) {
     return res.status(429).json({
-      error: `Головоломка уже разгадана. Возвращайся через ${formatDuration(ps.nextIn)}.`,
-      cooldown: ps.nextIn
+      error: `Тайник уже разгадан. Возвращайся через ${formatDuration(ps.nextIn)}.`,
+      cooldown: ps.nextIn,
+      quest: questFor(user)
     });
   }
   const moves = Array.isArray(req.body?.moves) ? req.body.moves.slice(0, 64) : [];
@@ -736,17 +794,25 @@ app.post('/api/house/puzzle/solve', (req, res) => {
     return res.status(400).json({ error: 'Пока не все огоньки погашены', board });
   }
   user.rainbow = (user.rainbow || 0) + 1;
-  user.puzzleDone[plotIndex] = Date.now();
+  user.puzzleDone[building.id] = Date.now();
   user.puzzle = null;
   db.feed.unshift({
     kind: 'puzzle',
     name: user.name,
-    text: 'разгадал(а) головоломку в потайной комнате и получил(а) 🌈 радужную монету!',
+    text: `разгадал(а) тайник в «${building.name}» и получил(а) 🌈 радужную монету!`,
     at: Date.now()
   });
   db.feed = db.feed.slice(0, 50);
   saveDb();
-  res.json({ ok: true, reward: 1, rainbow: user.rainbow, text: 'Все огоньки погасли! Ты получаешь 🌈 радужную монету!' });
+  res.json({
+    ok: true,
+    reward: 1,
+    rainbow: user.rainbow,
+    puzzles: Object.keys(user.puzzleDone),
+    quest: questFor(user),
+    building: { id: building.id, name: building.name },
+    text: 'Все огоньки погасли! Ты получаешь 🌈 радужную монету!'
+  });
 });
 
 // ---------- Лавка чудес: покупка странных питомцев за радужные монеты ----------
@@ -810,15 +876,30 @@ app.post('/api/enter', (req, res) => {
   if (!building) return res.status(404).json({ error: 'Здание не найдено' });
   if (distanceToBuilding(user, building) > 2) return res.status(400).json({ error: 'Слишком далеко — подойди к двери' });
   const interior = INTERIORS[building.type] || INTERIORS.cafe;
+  const level = BUILDING_PUZZLE_LEVEL[building.id] || 1;
+  const cfg = PUZZLE_CONFIG[level];
+  const ps = puzzleStatus(user, building.id);
+  const quest = questFor(user);
   res.json({
     ok: true,
     building,
+    quest,
     interior: {
       emoji: interior.emoji,
       title: interior.title,
       desc: interior.desc,
       action: interior.action,
-      shop: building.type === 'petshop' ? PET_TYPES : null
+      shop: building.type === 'petshop' ? PET_TYPES : null,
+      isQuest: Boolean(quest.current && quest.current.id === building.id),
+      puzzle: {
+        level,
+        size: cfg.size,
+        presses: cfg.presses,
+        reward: 1,
+        cooldown: Math.round(PUZZLE_COOLDOWN_MS / 1000),
+        available: ps.available,
+        nextIn: ps.nextIn
+      }
     }
   });
 });
@@ -915,6 +996,7 @@ app.get('/api/admin/overview', (req, res) => {
       pets: u.pets.length,
       petTypes: u.pets.map((p) => p.type),
       strange: (u.strangePets || []).length,
+      puzzles: Object.keys(u.puzzleDone || {}).length,
       secrets: u.secrets.length,
       redeemed: (u.redeemed || []).length,
       plot: u.plot,
@@ -927,6 +1009,7 @@ app.get('/api/admin/overview', (req, res) => {
       online: users.filter((u) => u.online).length,
       coins: users.reduce((s, u) => s + u.coins, 0),
       rainbow: users.reduce((s, u) => s + u.rainbow, 0),
+      puzzles: users.reduce((s, u) => s + u.puzzles, 0),
       secrets: users.reduce((s, u) => s + u.secrets, 0),
       promos: db.promos.length
     },
@@ -1032,8 +1115,9 @@ function welcomeText() {
     '',
     '<i>Город, где каждый пиксель живой.</i>',
     '',
-    '🏠 <b>Дом</b> — заходи внутрь: ищи монеты, разгадывай головоломку в потайной комнате и прокачай до особняка',
-    '🔐 <b>Потайная комната</b> — головоломка в каждом доме, за победу 🌈 радужная монета',
+    '🏠 <b>Дом</b> — заходи внутрь: ищи монеты и прокачай до особняка',
+    '🔐 <b>Тайники</b> — в каждом здании (школа, банк, кафе…) спрятан люк с головоломкой, за победу 🌈 радужная монета',
+    '🎯 <b>Задание</b> — команда /quest подскажет, в какое здание идти за следующей загадкой',
     '🔮 <b>Лавка чудес</b> — странные питомцы за радужные монеты',
     '🐾 <b>Питомцы</b> — ищи их в кафе, парке и других местах',
     '✦ <b>Секреты</b> — 12 спрятанных звёзд на карте',
@@ -1054,13 +1138,14 @@ function helpText() {
     '✦ Розовые звёздочки — секреты. Подойди и нажми: <b>+30 монет</b>.',
     '🚪 Нажми на здание или кнопку «Войти» — откроется комната, по которой можно ходить: подойди к стойке и нажми <b>E</b>.',
     '🏠 Нажми на свой дом — внутри можно найти монеты и улучшить его, а в дома соседей можно заходить в гости.',
-    '🔐 В каждом доме есть потайная комната: люк в полу ведёт к головоломке. Чем лучше дом — тем сложнее головоломка. За победу — 🌈 радужная монета (раз в сутки в каждом доме).',
+    '🔐 В каждом здании (школа, банк, кафе, библиотека…) есть потайной люк в полу — он ведёт в тайник с головоломкой «Погаси огоньки». Чем сложнее заведение, тем больше поле (3×3 или 4×4). За победу — 🌈 радужная монета (раз в сутки для каждого здания).',
+    '🎯 Панель задания в городе и команда /quest подсказывают, в какое здание идти за следующей загадкой.',
     '🔮 В «Лавке чудес» на главной улице за радужные монеты продают странных питомцев.',
     '🎁 Промокоды — во вкладке «Промо» (стартовый: <code>PIXELSTART</code>).',
     '🐾 Питомцев можно найти кнопками ниже или купить в зоомагазине.',
     '🏠 Монеты тратятся на улучшение дома и новых питомцев.',
     '',
-    '<i>Команды:</i> /start, /city, /secrets, /help'
+    '<i>Команды:</i> /start, /city, /secrets, /quest, /help'
   ].join('\n');
 }
 
@@ -1096,6 +1181,23 @@ if (BOT_TOKEN) {
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [[BTN_CITY]] }
     });
+  });
+
+  bot.command('quest', (ctx) => {
+    const user = db.users[String(ctx.from?.id)];
+    if (!user) return ctx.reply('Ты ещё не заходил в город. Нажми /start.');
+    const q = questFor(user);
+    if (q.current) {
+      const c = q.current;
+      return ctx.reply(
+        `🎯 <b>Задание: ${c.emoji} ${c.name}</b>\n\nВнутри спрятан тайник с головоломкой ${c.size}×${c.size} (награда 1 🌈).\nИщи люк в полу. Разгадано тайников: ${q.solvedCount}/${q.total}.`,
+        { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[BTN_CITY]] } }
+      );
+    }
+    return ctx.reply(
+      `🏆 <b>Все тайники разгаданы: ${q.solvedCount}/${q.total}!</b>\n\nСледующий откроется через ${formatDuration(q.nextIn)}${q.next ? ` — ${q.next.emoji} ${q.next.name}` : ''}.`,
+      { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[BTN_CITY]] } }
+    );
   });
 
   bot.on('callback_query:data', async (ctx) => {

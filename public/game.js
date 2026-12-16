@@ -1197,6 +1197,37 @@
       this.pendingHouse = null;
     }
 
+    // Идти к зданию (кнопка «Идти» в задании): герой дойдёт до двери и войдёт внутрь
+    walkToBuilding(id) {
+      if (!this.city || !this.self || this.scene !== 'city') return false;
+      const b = (this.city.buildings || []).find((x) => x.id === id);
+      if (!b) return false;
+      const g = this.grid;
+      if (distToBuilding(b, g.x, g.y) <= 1) {
+        this.autoTarget = null;
+        this.path = null;
+        this.pendingBuilding = null;
+        this.cb.onEnterBuilding?.(id);
+        return true;
+      }
+      const doorX = (b.x + b.w / 2) * TILE;
+      const doorY = (b.y + b.h) * TILE + TILE / 2;
+      const doorTx = clamp(Math.floor(doorX / TILE), 0, COLS - 1);
+      const doorTy = clamp(b.y + b.h, 0, ROWS - 1);
+      const path = this.findPath(g.x, g.y, doorTx, doorTy);
+      if (path) {
+        this.path = path.concat([{ x: doorX, y: doorY }]);
+        this.autoTarget = null;
+      } else {
+        this.path = null;
+        this.autoTarget = { x: doorX, y: doorY };
+      }
+      this.pendingBuilding = b.id;
+      this.pendingSecret = null;
+      this.pendingHouse = null;
+      return true;
+    }
+
     updateFacing(dx, dy) {
       if (Math.abs(dx) > Math.abs(dy) * 1.1) this.facing = dx > 0 ? 'right' : 'left';
       else if (Math.abs(dy) > 0.001) this.facing = dy > 0 ? 'down' : 'up';
@@ -1500,6 +1531,65 @@
         }
       }
 
+      // задание: маяк над зданием, где спрятан следующий тайник
+      const quest = this.city.quest;
+      if (quest && quest.current) {
+        const qb = (this.city.buildings || []).find((b) => b.id === quest.current.id);
+        if (qb) {
+          const px = qb.x * TILE;
+          const py = qb.y * TILE;
+          const pw = qb.w * TILE;
+          const ph = qb.h * TILE;
+          if (visible(px + pw / 2, py + ph / 2, 160)) {
+            const pulse = 0.5 + 0.5 * Math.sin(this.anim * 4);
+            ctx.save();
+            // столб света над зданием
+            const grad = ctx.createLinearGradient(0, py - 78, 0, py);
+            grad.addColorStop(0, 'rgba(255,209,102,0)');
+            grad.addColorStop(1, `rgba(255,209,102,${(0.16 + 0.1 * pulse).toFixed(3)})`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(px + 4, py - 78, pw - 8, 78);
+            // пульсирующая рамка вокруг здания
+            ctx.strokeStyle = `rgba(255,209,102,${(0.4 + 0.45 * pulse).toFixed(3)})`;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px - 3, py - 3, pw + 6, ph + 6);
+            // парящая стрелка
+            const bob = Math.round(Math.sin(this.anim * 4) * 3);
+            const ax = px + pw / 2;
+            const ay = py - 24 + bob;
+            ctx.fillStyle = '#2a1c06';
+            ctx.beginPath();
+            ctx.moveTo(ax - 12, ay - 12);
+            ctx.lineTo(ax + 12, ay - 12);
+            ctx.lineTo(ax, ay + 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath();
+            ctx.moveTo(ax - 9, ay - 10);
+            ctx.lineTo(ax + 9, ay - 10);
+            ctx.lineTo(ax, ay);
+            ctx.closePath();
+            ctx.fill();
+            // плашка «ЗАГАДКА»
+            ctx.font = 'bold 11px monospace';
+            ctx.textAlign = 'center';
+            const label = 'ЗАГАДКА';
+            const tw = ctx.measureText(label).width + 14;
+            const ly = ay - 34;
+            ctx.fillStyle = 'rgba(11,17,30,.9)';
+            ctx.fillRect(ax - tw / 2, ly, tw, 16);
+            ctx.strokeStyle = '#ffd166';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(ax - tw / 2 + 0.5, ly + 0.5, tw - 1, 15);
+            ctx.fillStyle = '#ffd166';
+            ctx.fillText(label, ax, ly + 12);
+            ctx.textAlign = 'left';
+            ctx.restore();
+          }
+        }
+      }
+
       // дома жителей (на один участок — один дом; свой дом в приоритете)
       const plotOwners = new Map();
       for (const resident of this.city.residents || []) {
@@ -1695,7 +1785,8 @@
 
     // ---------- Сцены-комнаты: дом, потайная комната и внутренности зданий ----------
     roomDoorLabel() {
-      return this.scene === 'secret' ? '🚪 Назад в дом' : '🚪 Выйти на улицу';
+      if (this.scene === 'secret') return this.parentRoom && this.parentRoom.scene === 'building' ? '🚪 Назад в здание' : '🚪 Назад в дом';
+      return '🚪 Выйти на улицу';
     }
 
     resetRoomInput() {
@@ -1739,8 +1830,11 @@
     }
 
     enterSecretRoom() {
-      if (this.scene !== 'house' || !this.house || this.house.kind !== 'house') return;
+      const fromHouse = this.scene === 'house' && this.house && this.house.kind === 'house';
+      const fromBuilding = this.scene === 'building' && this.house && this.house.kind === 'building';
+      if (!fromHouse && !fromBuilding) return;
       this.parentRoom = {
+        scene: this.scene,
         house: this.house,
         houseMap: this.houseMap,
         roomCanvas: this.roomCanvas,
@@ -1748,16 +1842,20 @@
         pos: { x: this.pos.x, y: this.pos.y },
         facing: this.facing
       };
+      const bTheme = fromBuilding ? (BUILDING_THEMES[this.house.type] || BUILDING_THEMES.cafe) : null;
       const ctx = {
         kind: 'secret',
+        building: fromBuilding ? this.house.id : null,
+        buildingType: fromBuilding ? this.house.type : null,
+        buildingName: fromBuilding ? this.house.name : null,
         plot: this.house.plot,
-        level: this.house.level,
-        isOwn: this.house.isOwn,
-        ownerName: this.house.ownerName,
-        levelTitle: this.house.levelTitle,
+        level: (this.house.puzzle && this.house.puzzle.level) || 1,
+        isOwn: true,
+        ownerName: null,
         emoji: '🔐',
-        title: 'Потайная комната',
-        puzzle: this.house.puzzle || null
+        title: fromBuilding ? `Тайник · ${this.house.title || this.house.name}` : 'Потайная комната',
+        puzzle: this.house.puzzle || null,
+        accent: bTheme ? bTheme.accents[0] : '#c9a2ff'
       };
       const map = buildSecretMap(ctx);
       this.house = ctx;
@@ -1784,14 +1882,14 @@
       this.houseMap = p.houseMap;
       this.roomCanvas = p.roomCanvas;
       this.housePets = p.housePets;
-      this.scene = 'house';
+      this.scene = p.scene || 'house';
       this.resetRoomInput();
       this.pos.x = p.pos.x;
       this.pos.y = p.pos.y;
       this.facing = p.facing || 'up';
       this.moving = false;
       this.houseCamera();
-      this.cb.onSceneChange?.('house');
+      this.cb.onSceneChange?.(this.scene);
       this.cb.onHousePrompt?.(null);
     }
 
@@ -1809,8 +1907,10 @@
         desc: interior.desc || '',
         action: interior.action || {},
         shop: interior.shop || null,
+        puzzle: interior.puzzle || null,
+        isQuest: Boolean(interior.isQuest),
         isOwn: true,
-        level: 1
+        level: (interior.puzzle && interior.puzzle.level) || 1
       };
       this.houseMap = buildBuildingMap(this.house, this.city);
       this.roomCanvas = renderHouseStatic(this.houseMap);
@@ -2057,11 +2157,6 @@
           this.walkToHouseInteract('search', m.searchObj);
           return;
         }
-        // потайной люк — в потайную комнату (есть в каждом доме)
-        if (hit(m.secretObj, 6)) {
-          this.walkToHouseInteract('secret', m.secretObj);
-          return;
-        }
         // в гостях: питомцы
         if (!h.isOwn) {
           let petHit = null;
@@ -2088,6 +2183,11 @@
           return;
         }
       } else if (kind === 'building') {
+        // потайной люк в полу — в тайник с головоломкой
+        if (hit(m.secretObj, 6)) {
+          this.walkToHouseInteract('secret', m.secretObj);
+          return;
+        }
         if (hit(m.counterObj, 8) || hit(m.npcObj, 8)) {
           this.walkToHouseInteract('action', m.counterObj);
           return;
@@ -2241,21 +2341,6 @@
             if (d <= 44) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
           }
         }
-        if (m.secretObj) {
-          const d = this.houseDistToObj(m.secretObj);
-          if (d <= 44) {
-            const pz = h.puzzle || {};
-            opts.push({
-              d: d - 2,
-              prompt: {
-                kind: 'secret',
-                key: 'secret',
-                label: '🔐 Заглянуть в потайную комнату',
-                sub: pz.available === false ? '· головоломка уже разгадана' : '· внутри головоломка'
-              }
-            });
-          }
-        }
       } else if (kind === 'secret') {
         if (m.altarObj) {
           const d = this.houseDistToObj(m.altarObj);
@@ -2300,6 +2385,23 @@
                     : `· кулдаун ${action.cooldown || 15} сек.`,
                 actionKind: action.kind || '',
                 isShop: action.kind === 'shop' || action.kind === 'strange'
+              }
+            });
+          }
+        }
+        if (m.secretObj) {
+          const d = this.houseDistToObj(m.secretObj);
+          if (d <= 46) {
+            const pz = h.puzzle || {};
+            opts.push({
+              d: d - 2,
+              prompt: {
+                kind: 'secret',
+                key: 'secret',
+                label: '🔐 Спуститься в тайник',
+                sub: pz.available === false
+                  ? '· головоломка уже разгадана'
+                  : `· головоломка ${pz.size || 3}×${pz.size || 3} · награда 1 🌈`
               }
             });
           }
@@ -2485,23 +2587,25 @@
             drawHouseSparkle(ctx, cx, cy, t, 0.6, '#7ec8ff');
             drawHouseSparkle(ctx, cx + 12, cy + 8, t, 2.2, '#c9e8ff');
           }
-          if (m.secretObj) {
-            const cx = (m.secretObj.tx + 0.5) * TILE;
-            const cy = m.secretObj.ty * TILE + 4;
-            drawHouseSparkle(ctx, cx - 10, cy, t, 0.4, '#c9a2ff');
-            drawHouseSparkle(ctx, cx + 9, cy + 8, t, 1.9, '#7ef0ff');
-          }
         } else if (kind === 'secret' && m.altarObj) {
           const cx = (m.altarObj.tx + m.altarObj.tw / 2) * TILE;
           const cy = m.altarObj.ty * TILE - 6;
           drawHouseSparkle(ctx, cx - 16, cy, t, 0.3, '#c9a2ff');
           drawHouseSparkle(ctx, cx + 14, cy + 4, t, 1.5, '#7ef0ff');
           drawHouseSparkle(ctx, cx, cy - 12, t, 2.6, '#ffd166');
-        } else if (kind === 'building' && m.counterObj) {
-          const cx = (m.counterObj.tx + m.counterObj.tw / 2) * TILE;
-          const cy = m.counterObj.ty * TILE - 10;
-          drawHouseSparkle(ctx, cx - 18, cy, t, 0.2, '#ffcc66');
-          drawHouseSparkle(ctx, cx + 16, cy + 2, t, 1.6, h.action && h.action.kind === 'strange' ? '#c9a2ff' : '#7ec8ff');
+        } else if (kind === 'building') {
+          if (m.counterObj) {
+            const cx = (m.counterObj.tx + m.counterObj.tw / 2) * TILE;
+            const cy = m.counterObj.ty * TILE - 10;
+            drawHouseSparkle(ctx, cx - 18, cy, t, 0.2, '#ffcc66');
+            drawHouseSparkle(ctx, cx + 16, cy + 2, t, 1.6, h.action && h.action.kind === 'strange' ? '#c9a2ff' : '#7ec8ff');
+          }
+          if (m.secretObj) {
+            const cx = (m.secretObj.tx + 0.5) * TILE;
+            const cy = m.secretObj.ty * TILE + 4;
+            drawHouseSparkle(ctx, cx - 10, cy, t, 0.4, '#c9a2ff');
+            drawHouseSparkle(ctx, cx + 9, cy + 8, t, 1.9, '#7ef0ff');
+          }
         }
         if (kind !== 'secret') {
           for (const p of this.housePets) drawHouseSparkle(ctx, p.x + 8, p.y - 30, t, p.phase * 1.3, '#ff92b3');
@@ -2781,37 +2885,7 @@
       variant: Math.floor(rng() * 3)
     };
 
-    // Потайной люк в полу — есть в каждом доме, ведёт в потайную комнату с головоломкой
-    let secretObj = null;
-    const onRug = (tx, ty) => {
-      const cx = (tx + 0.5) * TILE;
-      const cy = (ty + 0.5) * TILE;
-      return cx >= rug.x - 10 && cx <= rug.x + rug.w + 10 && cy >= rug.y - 10 && cy <= rug.y + rug.h + 10;
-    };
-    const nearDoor = (tx, ty) => Math.abs(tx - doorX) <= 1 && ty >= R - 4;
-    const nearObj = (o, tx, ty) => o && tx >= o.tx - 1 && tx <= o.tx + o.tw && ty >= o.ty - 1 && ty <= o.ty + o.th;
-    const hatchSpots = shuffle([1, C - 2, 2, C - 3]).flatMap((tx) => shuffle([2, 3, R - 3, 4, R - 4]).map((ty) => [tx, ty]));
-    for (const [tx, ty] of hatchSpots) {
-      if (secretObj) break;
-      if (!free(tx, ty, 1, 1)) continue;
-      if (onRug(tx, ty) || nearDoor(tx, ty)) continue;
-      if (nearObj(searchObj, tx, ty) || nearObj(upgradeObj, tx, ty) || nearObj(table, tx, ty)) continue;
-      const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
-        const nx = tx + dx;
-        const ny = ty + dy;
-        return nx >= 1 && nx <= C - 2 && ny >= 2 && ny <= R - 2 && !solid.has(k(nx, ny)) && !occ.has(k(nx, ny));
-      });
-      if (!adj) continue;
-      secretObj = addObj('hatch', tx, ty, 1, 1);
-    }
-    if (!secretObj) {
-      for (const ty of shuffle(range(2, R - 3))) {
-        for (const tx of shuffle(range(1, C - 2))) {
-          if (secretObj) break;
-          if (free(tx, ty, 1, 1) && !nearDoor(tx, ty)) secretObj = addObj('hatch', tx, ty, 1, 1);
-        }
-      }
-    }
+    // В домах игроков потайных комнат нет: тайники с головоломками спрятаны в зданиях города
 
     // Окна на задней стене
     const slotXs = [26, Math.round(W / 2 - 26), W - 80];
@@ -2869,7 +2943,7 @@
 
     return {
       plot, level, C, R, W, H, WALL_H, th, accent, doorX, solid, objects, wallDecor, windows, rug, bowls,
-      chandelier, fire, searchObj, upgradeObj, table, secretObj,
+      chandelier, fire, searchObj, upgradeObj, table, secretObj: null,
       spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
       door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
     };
@@ -2891,7 +2965,7 @@
     const H = R * TILE;
     const WALL_H = 64;
     const th = SECRET_THEME;
-    const accent = '#c9a2ff';
+    const accent = ctx.accent || '#c9a2ff';
     const doorX = Math.floor(C / 2);
     const k = (x, y) => `${x},${y}`;
     const solid = new Set();
@@ -2938,7 +3012,7 @@
       { type: 'runes', x: Math.round(W / 2) - 34, y: 12, w: 68, h: 26 }
     ];
     return {
-      kind: 'secret', plot: ctx.plot || 0, level: 1, wallStyle: 0, C, R, W, H, WALL_H, th, accent, doorX, solid,
+      kind: 'secret', building: ctx.building || null, plot: ctx.plot || 0, level: ctx.level || 1, wallStyle: 0, C, R, W, H, WALL_H, th, accent, doorX, solid,
       objects, wallDecor, windows: [], rug, bowls: [], chandelier: null, fire: null,
       searchObj: null, upgradeObj: null, table: null, altarObj, secretObj: null,
       spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
@@ -3122,11 +3196,61 @@
       variant: Math.floor(rng() * 3)
     };
 
+    // Клетки, до которых можно дойти от входа: люк ставим только туда, куда реально подойти
+    const reach = new Set();
+    {
+      const startKey = k(doorX, R - 2);
+      if (!solid.has(startKey)) {
+        const queue = [[doorX, R - 2]];
+        reach.add(startKey);
+        for (let head = 0; head < queue.length; head++) {
+          const [cx, cy] = queue[head];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (nx < 1 || nx > C - 2 || ny < 2 || ny > R - 2) continue;
+            const nk = k(nx, ny);
+            if (solid.has(nk) || reach.has(nk)) continue;
+            reach.add(nk);
+            queue.push([nx, ny]);
+          }
+        }
+      }
+    }
+
+    // Потайной люк в полу: в каждом здании свой тайник с головоломкой
+    let secretObj = null;
+    const onRug = (tx, ty) => {
+      const cx = (tx + 0.5) * TILE;
+      const cy = (ty + 0.5) * TILE;
+      return cx >= rug.x - 10 && cx <= rug.x + rug.w + 10 && cy >= rug.y - 10 && cy <= rug.y + rug.h + 10;
+    };
+    const nearDoor = (tx, ty) => Math.abs(tx - doorX) <= 1 && ty >= R - 4;
+    const nearObj = (o, tx, ty) => o && tx >= o.tx - 1 && tx <= o.tx + o.tw && ty >= o.ty - 1 && ty <= o.ty + o.th;
+    const adjReachable = (tx, ty) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => reach.has(k(tx + dx, ty + dy)));
+    const hatchSpots = shuffle([1, C - 2, 2, C - 3]).flatMap((tx) => shuffle([2, 3, R - 3, 4, R - 4, R - 5]).map((ty) => [tx, ty]));
+    for (const [tx, ty] of hatchSpots) {
+      if (secretObj) break;
+      if (!free(tx, ty, 1, 1)) continue;
+      if (onRug(tx, ty) || nearDoor(tx, ty)) continue;
+      if (nearObj(counterObj, tx, ty) || nearObj(npcObj, tx, ty)) continue;
+      if (!adjReachable(tx, ty)) continue;
+      secretObj = addObj('hatch', tx, ty, 1, 1);
+    }
+    if (!secretObj) {
+      for (const ty of shuffle(range(2, R - 3))) {
+        for (const tx of shuffle(range(1, C - 2))) {
+          if (secretObj) break;
+          if (free(tx, ty, 1, 1) && !nearDoor(tx, ty) && adjReachable(tx, ty)) secretObj = addObj('hatch', tx, ty, 1, 1);
+        }
+      }
+    }
+
     return {
       kind: 'building', buildingType: type, plot: (hashStr(type) % 89) + 1, level: 1, wallStyle: spec.wallStyle || 1,
       C, R, W, H, WALL_H, th, accent, doorX, solid, objects, wallDecor, windows, rug, bowls: [],
       chandelier: type === 'mall' ? { x: Math.round(W / 2), y: 0 } : null,
-      fire, searchObj: null, upgradeObj: null, table: null, secretObj: null, counterObj, npcObj, pets,
+      fire, searchObj: null, upgradeObj: null, table: null, secretObj, counterObj, npcObj, pets,
       spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
       door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
     };

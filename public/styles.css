@@ -463,6 +463,66 @@ kbd {
 .boot-sub { color: var(--muted); font-size: 12px; margin-top: 8px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
+/* ---------- Задание: куда идти за следующей загадкой ---------- */
+.quest-panel {
+  position: absolute;
+  left: 14px;
+  top: 80px;
+  z-index: 24;
+  width: 272px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px 10px;
+  background: rgba(13, 20, 36, .92);
+  border: 2px solid var(--gold-dark);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, .35);
+}
+.quest-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quest-kicker {
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+.quest-progress {
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: #101a2b;
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+}
+.quest-main { display: flex; align-items: center; gap: 8px; }
+.quest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.quest-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quest-sub { font-size: 11px; line-height: 1.35; color: var(--muted); }
+.quest-go {
+  flex-shrink: 0;
+  background: var(--gold);
+  color: #2a1c06;
+  border: 2px solid var(--gold-dark);
+  border-bottom-width: 4px;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.quest-go:active { transform: translateY(2px); border-bottom-width: 2px; }
+
 /* ---------- Enter prompt ---------- */
 .enter-prompt {
   position: absolute;
@@ -916,8 +976,20 @@ body.in-building .house-exit-btn { background: var(--blue); border-color: #4a8fc
     transform: translateY(calc(100% + 30px));
   }
   .drawer.open { transform: none; }
-  .toast { top: 112px; }
+  .toast { top: 190px; }
   body.in-house .toast { top: 208px; }
+  .quest-panel {
+    top: 122px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .quest-head { display: none; }
+  .quest-title { font-size: 12px; }
+  .quest-sub { font-size: 10px; }
+  .quest-go { padding: 6px 9px; font-size: 11px; }
   .enter-prompt { bottom: 196px; }
   .house-banner { top: 104px; gap: 8px; padding: 6px 8px 6px 10px; }
   .house-banner-emoji { font-size: 20px; }

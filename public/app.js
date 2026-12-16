@@ -32,6 +32,8 @@
   let houseCooldownUntil = 0;
   let puzzle = null;
   let shopCtx = null;
+  let questTimer = null;
+  let questEndsAt = 0;
   let cityHintHtml = '';
   const HOUSE_HINT_HTML = '<span><kbd>WASD</kbd> / <kbd>стрелки</kbd> — ходить по комнате</span>' +
     '<span><kbd>Клик</kbd> — подойти к предмету или выйти</span>' +
@@ -102,6 +104,66 @@
     if ($('rainbow')) $('rainbow').textContent = self.rainbow || 0;
     $('secrets-count').textContent = `${self.secrets}/${city.secrets.length}`;
     $('online-count').textContent = onlineCount;
+    renderQuest();
+  }
+
+  // ---------- Задание: куда идти за следующей загадкой ----------
+  function questTarget() {
+    return city && city.quest && city.quest.current ? city.quest.current : null;
+  }
+
+  function renderQuest() {
+    const panel = $('quest-panel');
+    if (!panel || !city) return;
+    clearInterval(questTimer);
+    questTimer = null;
+    const inCity = !game || game.scene === 'city';
+    const q = city.quest;
+    if (!inCity || !q) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    $('quest-progress').textContent = `${q.solvedCount}/${q.total}`;
+    const title = $('quest-title');
+    const sub = $('quest-sub');
+    const btn = $('quest-go');
+    if (q.current) {
+      const c = q.current;
+      title.textContent = `${c.emoji} ${c.name}`;
+      sub.textContent = `Головоломка ${c.size}×${c.size} · награда 1 🌈 · ищи люк в полу`;
+      btn.hidden = false;
+      btn.disabled = false;
+    } else {
+      title.textContent = q.solvedCount > 0 ? '🏆 Все тайники разгаданы!' : 'Тайники на перерыве';
+      questEndsAt = Date.now() + (q.nextIn || 0) * 1000;
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((questEndsAt - Date.now()) / 1000));
+        if (left <= 0) {
+          clearInterval(questTimer);
+          questTimer = null;
+          refreshState();
+          return;
+        }
+        sub.textContent = `Следующий откроется через ${formatSec(left)}${q.next ? ` · ${q.next.emoji} ${q.next.name}` : ''}`;
+      };
+      tick();
+      if (q.nextIn > 0) questTimer = setInterval(tick, 1000);
+      btn.hidden = true;
+    }
+  }
+
+  async function refreshState() {
+    if (!token) return;
+    try {
+      const data = await api('/api/state');
+      self = data.self;
+      city = data.city;
+      if (data.feed) feed = data.feed;
+      game?.setState(city, self);
+      renderHUD();
+      if (activeTab) renderTab();
+    } catch { /* временная ошибка сети */ }
   }
 
   // ---------- Вкладки / панель ----------
@@ -164,9 +226,10 @@
         <div class="section-title">Как играть</div>
         <div class="muted">
           ✦ Розовые звёздочки на карте — секреты. Подойди и нажми на них: +30 монет.<br>
-          🚪 Нажми на любое здание на карте (или кнопку «Войти» рядом с ним) — ты попадёшь внутрь: в кафе, пекарню, школу, зоомагазин, кинотеатр и другие. Подойди к стойке и нажми <kbd>E</kbd>.<br>
+          🎯 Панель «Задание» слева показывает, в каком здании тебя ждёт следующая загадка. Нажми «Идти» — герой сам дойдёт до входа.<br>
+          🚪 Нажми на любое здание на карте (или кнопку «Войти» рядом с ним) — ты попадёшь внутрь: в кафе, пекарню, школу, банк, зоомагазин и другие. Подойди к стойке и нажми <kbd>E</kbd>.<br>
+          🔐 В каждом здании (школа, банк, кафе, библиотека…) в полу спрятан потайной люк. Он ведёт в тайник с головоломкой «Погаси огоньки»: чем сложнее заведение, тем больше поле (3×3 или 4×4). За решение — 🌈 радужная монета (раз в сутки для каждого здания).<br>
           🏠 Свой дом и дома соседей — это отдельные комнаты: ищи монеты, улучшай дом, гладь питомцев в гостях.<br>
-          🔐 В каждом доме есть потайной люк в полу. Он ведёт в потайную комнату с головоломкой «Погаси огоньки»: чем лучше дом, тем сложнее поле. За решение — 🌈 радужная монета (раз в сутки для каждого дома).<br>
           🔮 Радужные монеты тратятся в «Лавке чудес» между Маркетом и Библиотекой — там живут странные питомцы.<br>
           🐾 Обычные монеты тратятся на улучшение дома и питомцев в зоомагазине.<br>
           🎁 Промокоды вводятся во вкладке «Промо».<br>
@@ -288,7 +351,7 @@
       <div class="shop-grid" id="pets-shop">${renderShopItems()}</div>
       <div class="section-title" style="margin-top:18px">Лавка чудес · радужные монеты 🌈</div>
       <div class="shop-grid" id="strange-shop">${renderStrangeShopItems()}</div>
-      <div class="muted" style="margin-top:12px">Обычных питомцев можно найти и в боте: «Исследовать кафе», «Парк» и другие места, а ещё в Зоомагазине на карте. Радужные монеты дают за головоломки в потайных комнатах домов.</div>`;
+      <div class="muted" style="margin-top:12px">Обычных питомцев можно найти и в боте: «Исследовать кафе», «Парк» и другие места, а ещё в Зоомагазине на карте. Радужные монеты дают за головоломки в тайниках зданий — куда идти, подскажет задание.</div>`;
 
     bindShopButtons($('pets-shop'));
     bindShopButtons($('strange-shop'));
@@ -464,7 +527,9 @@
       return;
     }
     $('enter-verb').textContent = nearEntrance.kind === 'house' && !nearEntrance.own ? '🚪 В гости:' : '🚪 Войти:';
-    $('enter-name').textContent = nearEntrance.name;
+    const q = questTarget();
+    const isQuest = nearEntrance.kind === 'building' && q && q.id === nearEntrance.id;
+    $('enter-name').textContent = isQuest ? `${nearEntrance.name} · 🎯 задание` : nearEntrance.name;
     el.classList.add('show');
   }
 
@@ -474,13 +539,13 @@
       const g = game.grid;
       await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
       const data = await api('/api/enter', { method: 'POST', body: { id } });
-      openBuildingScene(data.building, data.interior);
+      openBuildingScene(data.building, data.interior, data.quest);
     } catch (err) {
       toastError(err.message);
     }
   }
 
-  function openBuildingScene(building, interior) {
+  function openBuildingScene(building, interior, quest) {
     if (!game || !building) return;
     currentHouse = {
       kind: 'building',
@@ -492,8 +557,11 @@
       desc: interior.desc || '',
       action: interior.action || {},
       shop: interior.shop || null,
+      puzzle: interior.puzzle || null,
+      isQuest: Boolean(interior.isQuest),
       isOwn: true
     };
+    if (quest) city.quest = quest;
     housePrompt = null;
     houseCooldownUntil = 0;
     closeDrawer();
@@ -554,16 +622,18 @@
     if (hint) hint.innerHTML = inRoom ? HOUSE_HINT_HTML : cityHintHtml;
     if (inRoom) {
       if (scene === 'secret') {
-        $('house-emoji').textContent = '🔐';
-        $('house-title').textContent = 'Потайная комната';
         const pz = (currentHouse && currentHouse.puzzle) || {};
-        const ownerPart = currentHouse && !currentHouse.isOwn ? ` · дом ${currentHouse.ownerName || 'соседа'}` : '';
-        $('house-sub').textContent = `Головоломка ${pz.size || 3}×${pz.size || 3} · награда 1 🌈${ownerPart}`;
-        $('house-exit-btn').textContent = '🚪 Назад в дом';
+        const fromBuilding = currentHouse && currentHouse.kind === 'building';
+        $('house-emoji').textContent = '🔐';
+        $('house-title').textContent = fromBuilding ? `Тайник · ${currentHouse.title || currentHouse.name || 'здание'}` : 'Потайная комната';
+        $('house-sub').textContent = `Головоломка ${pz.size || 3}×${pz.size || 3} · награда 1 🌈`;
+        $('house-exit-btn').textContent = fromBuilding ? '🚪 Назад в здание' : '🚪 Назад в дом';
       } else if (scene === 'building') {
         $('house-emoji').textContent = (currentHouse && currentHouse.emoji) || '🏠';
         $('house-title').textContent = (currentHouse && currentHouse.title) || 'Здание';
-        $('house-sub').textContent = 'Внутри · подойди к стойке и нажми E';
+        $('house-sub').textContent = currentHouse && currentHouse.isQuest
+          ? '🎯 Задание: найди люк в полу'
+          : 'Внутри · подойди к стойке и нажми E';
         $('house-exit-btn').textContent = '🚪 На улицу';
       } else if (currentHouse) {
         $('house-emoji').textContent = currentHouse.emoji || '🏠';
@@ -585,6 +655,7 @@
       syncInputEnabled();
       updateEnterPrompt();
     }
+    renderQuest();
   }
 
   function exitScene() {
@@ -694,6 +765,7 @@
     } else if (scene === 'secret') {
       if (housePrompt.kind === 'puzzle') return triggerPuzzle();
     } else if (scene === 'building') {
+      if (housePrompt.kind === 'secret') return enterSecretRoom();
       if (housePrompt.kind === 'action') return triggerBuildingAction();
     }
   }
@@ -784,13 +856,14 @@
     } else if (scene === 'secret') {
       if (kind === 'puzzle') return triggerPuzzle();
     } else if (scene === 'building') {
+      if (kind === 'secret') return enterSecretRoom();
       if (kind === 'action') return triggerBuildingAction();
     }
   }
 
-  // ---- Потайная комната и головоломка «Погаси огоньки» ----
+  // ---- Тайник и головоломка «Погаси огоньки» ----
   function enterSecretRoom() {
-    if (!game || game.scene !== 'house') return;
+    if (!game || (game.scene !== 'house' && game.scene !== 'building')) return;
     game.enterSecretRoom();
     haptic('success');
   }
@@ -806,13 +879,15 @@
   }
 
   async function startPuzzle() {
-    if (!currentHouse || typeof currentHouse.plot !== 'number') return;
+    if (!currentHouse || currentHouse.kind !== 'building' || !currentHouse.id) return;
     try {
-      const data = await api('/api/house/puzzle/start', { method: 'POST', body: { plot: currentHouse.plot } });
+      const data = await api('/api/building/puzzle/start', { method: 'POST', body: { id: currentHouse.id } });
+      if (data.quest) city.quest = data.quest;
       const p = data.puzzle;
       puzzle = {
         id: p.id,
-        plot: p.plot,
+        building: p.building,
+        name: p.name,
         level: p.level,
         size: p.size,
         presses: p.presses,
@@ -828,6 +903,7 @@
       syncInputEnabled();
       haptic('success');
     } catch (err) {
+      if (err.data && err.data.quest) city.quest = err.data.quest;
       if (err.data && typeof err.data.cooldown === 'number' && currentHouse.puzzle) {
         currentHouse.puzzle.available = false;
         currentHouse.puzzle.nextIn = err.data.cooldown;
@@ -836,9 +912,11 @@
           housePrompt.until = Date.now() + err.data.cooldown * 1000;
           housePrompt.key = 'puzzle:0';
           housePrompt.label = '⏳ Головоломка';
+          housePrompt.sub = '· уже разгадана, возвращайся позже';
           renderHousePrompt();
         }
       }
+      renderQuest();
       toastError(err.message);
     }
   }
@@ -860,7 +938,7 @@
     if (!puzzle) return;
     const { size, board } = puzzle;
     $('puzzle-title').textContent = `🧩 Погаси огоньки · ${size}×${size}`;
-    $('puzzle-sub').textContent = `Нажми на огонёк — он и соседи по клетке поменяют состояние. Погаси все огоньки и получишь ${puzzle.reward || 1} 🌈 радужную монету.`;
+    $('puzzle-sub').textContent = `${puzzle.name ? `Тайник «${puzzle.name}». ` : ''}Нажми на огонёк — он и соседи по клетке поменяют состояние. Погаси все огоньки и получишь ${puzzle.reward || 1} 🌈 радужную монету.`;
     const grid = $('puzzle-grid');
     grid.style.setProperty('--n', size);
     grid.innerHTML = board.map((v, i) => `<button class="puzzle-cell${v ? ' on' : ''}" data-cell="${i}" aria-label="клетка ${i + 1}"></button>`).join('');
@@ -894,13 +972,15 @@
     puzzle.busy = true;
     $('puzzle-status').textContent = 'Проверяем огоньки...';
     try {
-      const data = await api('/api/house/puzzle/solve', {
+      const data = await api('/api/building/puzzle/solve', {
         method: 'POST',
-        body: { plot: puzzle.plot, id: puzzle.id, moves: puzzle.moves.slice() }
+        body: { id: puzzle.building, puzzle: puzzle.id, moves: puzzle.moves.slice() }
       });
       puzzle.busy = false;
       puzzle.solved = true;
       if (typeof data.rainbow === 'number') self.rainbow = data.rainbow;
+      if (data.quest) city.quest = data.quest;
+      if (Array.isArray(data.puzzles)) self.puzzles = data.puzzles;
       if (currentHouse && currentHouse.puzzle) {
         currentHouse.puzzle.available = false;
         currentHouse.puzzle.nextIn = (city.puzzle && city.puzzle.cooldown) || 86400;
@@ -908,13 +988,16 @@
       housePrompt = null;
       closePuzzle();
       renderHUD();
+      renderQuest();
       showHouseMessage(data.text || 'Ты получаешь 🌈 радужную монету!', 'rainbow');
-      toast('+1 🌈 радужная монета!');
+      const nextQ = questTarget();
+      toast(nextQ ? `+1 🌈! Следующее задание: ${nextQ.name}` : '+1 🌈! Все тайники разгаданы!');
       haptic('success');
       if (activeTab) renderTab();
     } catch (err) {
       if (!puzzle) return;
       puzzle.busy = false;
+      if (err.data && err.data.quest) city.quest = err.data.quest;
       if (err.data && Array.isArray(err.data.board)) {
         puzzle.board = err.data.board.slice();
         puzzle.moves = [];
@@ -930,6 +1013,7 @@
         }
         housePrompt = null;
         closePuzzle();
+        renderQuest();
         toastError(err.message);
       } else {
         renderPuzzle();
@@ -1157,7 +1241,7 @@
       <div class="admin-user">
         <div class="admin-user-info">
           <div><b>${escapeHtml(u.name)}</b>${u.online ? '<span class="online-dot" title="онлайн"></span>' : ''}</div>
-          <div class="muted mono">${escapeHtml(u.id)} · 🏠${u.houseLevel} · 🐾${u.pets} · ✦${u.secrets}</div>
+          <div class="muted mono">${escapeHtml(u.id)} · 🏠${u.houseLevel} · 🐾${u.pets} · 🧩${u.puzzles || 0} · ✦${u.secrets}</div>
           <div class="muted">🌈 ${u.rainbow || 0} · странных питомцев: ${u.strange || 0} · ${timeAgo(u.lastSeen)}</div>
         </div>
         <div class="admin-user-coins">
@@ -1414,6 +1498,14 @@
       else enterBuilding(nearEntrance.id);
     });
     $('house-exit-btn').addEventListener('click', exitScene);
+
+    $('quest-go').addEventListener('click', () => {
+      const c = questTarget();
+      if (!game || game.scene !== 'city' || !c) return;
+      if (anyModalOpen()) return;
+      closeDrawer();
+      if (game.walkToBuilding(c.id)) haptic('success');
+    });
 
     $('puzzle-close').addEventListener('click', () => closePuzzle());
     $('puzzle-exit').addEventListener('click', () => closePuzzle());
