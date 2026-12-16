@@ -2,6 +2,7 @@
   "name": "pixel-city-bot",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Telegram bot + Mini App: pixel city, houses, pixel pets and hidden secrets",
   "main": "server.js",
   "scripts": {
