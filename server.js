@@ -156,6 +156,49 @@ const ADMIN_KEY = (process.env.ADMIN_KEY || (BOT_TOKEN
   ? `pxl-${crypto.createHash('sha256').update(`pixel-admin:${BOT_TOKEN}`).digest('hex').slice(0, 12)}`
   : 'pixel-admin-dev')).trim();
 
+// Интерьеры домов игроков: описание и награда зависят от уровня дома
+const HOUSE_LEVELS = {
+  1: {
+    title: 'Деревянная избушка', emoji: '🛖',
+    desc: 'Тёплая избушка: скрипучий пол, печка и любимый плед. Пахнет деревом и чаем.',
+    action: {
+      label: '🛏 Поискать монеты по дому', min: 5, max: 12, cooldown: 30,
+      lines: ['Ты заглянул под подушку и нашёл', 'В кармане старого пальто нашлось', 'За печкой блеснуло']
+    }
+  },
+  2: {
+    title: 'Дом с трубой', emoji: '🏠',
+    desc: 'Появился камин, уютная кухня и уголок для питомцев. Дымок из трубы виден с улицы.',
+    action: {
+      label: '🛋 Поискать монеты в диване', min: 8, max: 18, cooldown: 30,
+      lines: ['В диване между подушками нашлось', 'На каминной полке стояла копилка — ты достал', 'На кухне в банке обнаружилось']
+    }
+  },
+  3: {
+    title: 'Двухэтажный дом', emoji: '🏡',
+    desc: 'Второй этаж, лестница и просторная спальня. Комнат стало больше — и монет тоже.',
+    action: {
+      label: '🗄 Проверить ящики на втором этаже', min: 11, max: 24, cooldown: 30,
+      lines: ['В старом сундуке на чердаке нашлось', 'В ящике письменного стола лежало', 'Под лестницей ты обнаружил']
+    }
+  },
+  4: {
+    title: 'Особняк с башенкой', emoji: '🏰',
+    desc: 'Люстра, камин, картины и трофейная полка. Настоящий особняк — гордость всего квартала!',
+    action: {
+      label: '💎 Протереть трофеи в зале', min: 14, max: 30, cooldown: 30,
+      lines: ['В трофейном зале нашлось', 'В бархатной шкатулке лежало', 'За картиной ты обнаружил']
+    }
+  }
+};
+
+const HOUSE_VISIT_LINES = [
+  'Питомцы хозяина рады гостям и кружатся вокруг тебя.',
+  'Ты осмотрелся: здесь уютно и пахнет выпечкой.',
+  'Хозяин оставил записку: «Заходи ещё!»',
+  'Питомцы показывают тебе свои любимые игрушки.'
+];
+
 const DEFAULT_PROMOS = [
   { code: 'PIXELSTART', coins: 100, pet: null, maxUses: 0, used: 0, active: true, createdAt: Date.now() },
   { code: 'MIRFOX', coins: 0, pet: 'fox', maxUses: 25, used: 0, active: true, createdAt: Date.now() }
@@ -324,6 +367,40 @@ function addPetToUser(user, type) {
   return pet;
 }
 
+function plotRect(plot) {
+  return { x: plot.x, y: plot.y, w: 2, h: 2 };
+}
+
+function houseOwnerFor(plotIndex, viewer) {
+  if (viewer && viewer.plot === plotIndex) return viewer;
+  const residents = Object.values(db.users).filter((u) => u.plot === plotIndex);
+  if (!residents.length) return null;
+  residents.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  return residents[0];
+}
+
+function houseInfo(plotIndex, owner, viewer) {
+  const level = Math.max(1, Math.min(4, owner.houseLevel || 1));
+  const spec = HOUSE_LEVELS[level];
+  const isOwn = owner.id === viewer.id;
+  return {
+    plot: plotIndex,
+    level,
+    isOwn,
+    ownerId: owner.id,
+    ownerName: owner.name,
+    emoji: spec.emoji,
+    title: isOwn ? 'Мой дом' : `Дом: ${owner.name}`,
+    levelTitle: spec.title,
+    desc: spec.desc,
+    pets: owner.pets.map((p) => p.type),
+    petNames: owner.pets.map((p) => p.name),
+    action: isOwn
+      ? { label: spec.action.label, kind: 'house', cooldown: spec.action.cooldown }
+      : { label: '🐾 Погладить питомцев', kind: 'visit', cooldown: 0 }
+  };
+}
+
 function getUserFromRequest(req) {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ')
@@ -428,6 +505,61 @@ app.post('/api/house', (req, res) => {
   user.houseLevel += 1;
   saveDb();
   res.json({ ok: true, level: user.houseLevel, coins: user.coins, cost });
+});
+
+// ---------- Дома игроков: вход внутрь и действие ----------
+app.post('/api/house/enter', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const plotIndex = Number(req.body?.plot);
+  const plot = Number.isInteger(plotIndex) ? PLOTS[plotIndex] : null;
+  if (!plot) return res.status(404).json({ error: 'Участок не найден' });
+  if (distanceToBuilding(user, plotRect(plot)) > 2) {
+    return res.status(400).json({ error: 'Слишком далеко — подойди к двери дома' });
+  }
+  const owner = houseOwnerFor(plotIndex, user);
+  if (!owner) return res.status(404).json({ error: 'Этот дом пока пустует' });
+  res.json({ ok: true, house: houseInfo(plotIndex, owner, user) });
+});
+
+app.post('/api/house/action', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const plotIndex = Number(req.body?.plot);
+  const plot = Number.isInteger(plotIndex) ? PLOTS[plotIndex] : null;
+  if (!plot) return res.status(404).json({ error: 'Участок не найден' });
+  if (distanceToBuilding(user, plotRect(plot)) > 2) {
+    return res.status(400).json({ error: 'Ты уже не у двери' });
+  }
+  const owner = houseOwnerFor(plotIndex, user);
+  if (!owner) return res.status(404).json({ error: 'Этот дом пока пустует' });
+
+  // В гостях у соседа — только осматриваемся, без награды
+  if (owner.id !== user.id) {
+    const line = HOUSE_VISIT_LINES[Math.floor(Math.random() * HOUSE_VISIT_LINES.length)];
+    return res.json({ ok: true, kind: 'visit', text: line, coins: user.coins });
+  }
+
+  const level = Math.max(1, Math.min(4, user.houseLevel || 1));
+  const spec = HOUSE_LEVELS[level];
+  const cooldownSec = spec.action.cooldown;
+  const now = Date.now();
+  const cooldownLeft = Math.ceil((cooldownSec * 1000 - (now - (user.lastHouse || 0))) / 1000);
+  if (cooldownLeft > 0) return res.status(429).json({ error: `Подожди ${cooldownLeft} сек.` });
+  user.lastHouse = now;
+
+  const amount = spec.action.min + Math.floor(Math.random() * (spec.action.max - spec.action.min + 1));
+  user.coins += amount;
+  saveDb();
+  const line = spec.action.lines[Math.floor(Math.random() * spec.action.lines.length)];
+  res.json({
+    ok: true,
+    kind: 'coins',
+    amount,
+    coins: user.coins,
+    cooldown: cooldownSec,
+    text: `${line} ${amount} монет! Всего: ${user.coins}.`
+  });
 });
 
 app.post('/api/pet', (req, res) => {
@@ -685,7 +817,7 @@ function welcomeText() {
     '',
     '<i>Город, где каждый пиксель живой.</i>',
     '',
-    '🏠 <b>Дом</b> — построй и прокачай до особняка',
+    '🏠 <b>Дом</b> — заходи внутрь за монетами и прокачай до особняка',
     '🐾 <b>Питомцы</b> — ищи их в кафе, парке и других местах',
     '✦ <b>Секреты</b> — 12 спрятанных звёзд на карте',
     '🚪 <b>Здания</b> — заходи в кафе, банк, кинотеатр и другие',
@@ -704,6 +836,7 @@ function helpText() {
     '🎮 <b>WASD</b> или стрелки — ходьба, <b>клик</b> — идти к точке.',
     '✦ Розовые звёздочки — секреты. Подойди и нажми: <b>+30 монет</b>.',
     '🚪 Нажми на здание или кнопку «Войти» — внутри ждут монеты и подсказки.',
+    '🏠 Нажми на свой дом — внутри можно найти монеты и улучшить его, а в дома соседей можно заходить в гости.',
     '🎁 Промокоды — во вкладке «Промо» (стартовый: <code>PIXELSTART</code>).',
     '🐾 Питомцев можно найти кнопками ниже или купить в магазине.',
     '🏠 Монеты тратятся на улучшение дома и новых питомцев.',

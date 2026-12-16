@@ -32,10 +32,13 @@
   let moveTimer = null;
   let pollTimer = null;
 
-  let nearBuilding = null;
+  let nearEntrance = null;
   let interiorBuilding = null;
+  let interiorHouse = null;
   let interiorTimer = null;
   let interiorCooldownUntil = 0;
+  let houseCooldownUntil = 0;
+  let houseAnimFrame = null;
 
   let adminKey = '';
   let adminData = null;
@@ -158,6 +161,7 @@
         <div class="muted">
           ✦ Розовые звёздочки на карте — секреты. Подойди и нажми на них: +30 монет.<br>
           🚪 Нажми на здание на карте (или кнопку «Войти» рядом с ним) — внутри ждут монеты и подсказки.<br>
+          🏠 Нажми на свой дом — войдёшь внутрь: там можно найти монеты и улучшить дом. В дома соседей можно заходить в гости.<br>
           🐾 Монеты тратятся на улучшение дома и новых питомцев.<br>
           🎁 Промокоды вводятся во вкладке «Промо».<br>
           👥 Другие игроки видны на карте в реальном времени — город общий.
@@ -206,6 +210,7 @@
       toast(`${data.pet.name} присоединился!`);
       haptic('success');
       if (interiorBuilding) renderInteriorAction();
+      else if (interiorHouse) renderHouseControls();
       if (activeTab === 'pets') renderTab();
     } catch (err) {
       toastError(err.message);
@@ -372,17 +377,18 @@
     }
   }
 
-  // ---------- Здания: вход и интерьер ----------
-  function updateEnterPrompt(building) {
-    if (building !== undefined) nearBuilding = building;
+  // ---------- Здания и дома: вход и интерьер ----------
+  function updateEnterPrompt(entrance) {
+    if (entrance !== undefined) nearEntrance = entrance;
     const el = $('enter-prompt');
     if (!el) return;
     const blocked = $('interior-modal').classList.contains('open') || $('admin-modal').classList.contains('open');
-    if (!nearBuilding || blocked) {
+    if (!nearEntrance || blocked) {
       el.classList.remove('show');
       return;
     }
-    $('enter-name').textContent = nearBuilding.name;
+    $('enter-verb').textContent = nearEntrance.kind === 'house' && !nearEntrance.own ? '🚪 В гости:' : '🚪 Войти:';
+    $('enter-name').textContent = nearEntrance.name;
     el.classList.add('show');
   }
 
@@ -397,10 +403,24 @@
     }
   }
 
+  async function enterHouse(plot) {
+    try {
+      const g = game.grid;
+      await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
+      const data = await api('/api/house/enter', { method: 'POST', body: { plot } });
+      openHouseInterior(data.house);
+    } catch (err) {
+      toastError(err.message);
+    }
+  }
+
   function openInterior(building, interior) {
+    stopHouseAnim();
+    interiorHouse = null;
     interiorBuilding = { building, interior };
-    const theme = INTERIOR_THEME[building.type] || INTERIOR_THEME.cafe;
     const room = $('interior-room');
+    room.classList.remove('house-mode');
+    const theme = INTERIOR_THEME[building.type] || INTERIOR_THEME.cafe;
     room.style.setProperty('--wall', theme.wall);
     room.style.setProperty('--floor-a', theme.floorA);
     room.style.setProperty('--floor-b', theme.floorB);
@@ -408,7 +428,9 @@
     $('interior-emoji').textContent = interior.emoji || '🏠';
     $('room-prop').textContent = interior.emoji || '🏠';
     $('interior-title').textContent = interior.title || building.name;
+    $('interior-sub').textContent = 'Ты внутри · выйди, чтобы продолжить прогулку';
     $('interior-desc').textContent = interior.desc || '';
+    $('house-upgrade-btn').hidden = true;
     const res = $('interior-result');
     res.textContent = '';
     res.className = 'interior-result';
@@ -419,6 +441,80 @@
     stopInteriorCooldown();
     renderInteriorAction();
     haptic('success');
+  }
+
+  function openHouseInterior(house) {
+    stopHouseAnim();
+    interiorBuilding = null;
+    interiorHouse = { house };
+    const room = $('interior-room');
+    room.classList.add('house-mode');
+    $('interior-emoji').textContent = house.emoji || '🏠';
+    $('interior-title').textContent = house.title;
+    $('interior-sub').textContent = `${house.levelTitle} · уровень ${house.level}${house.isOwn ? ' · твой дом' : ' · в гостях'}`;
+    $('interior-desc').textContent = house.desc || '';
+    const res = $('interior-result');
+    res.textContent = '';
+    res.className = 'interior-result';
+    $('interior-modal').classList.add('open');
+    $('enter-prompt').classList.remove('show');
+    closeDrawer();
+    game?.setInputEnabled(false);
+    stopInteriorCooldown();
+    startHouseAnim();
+    renderHouseControls();
+    haptic('success');
+  }
+
+  function stopHouseAnim() {
+    if (houseAnimFrame) cancelAnimationFrame(houseAnimFrame);
+    houseAnimFrame = null;
+  }
+
+  function startHouseAnim() {
+    stopHouseAnim();
+    const canvas = $('interior-canvas');
+    const started = performance.now();
+    const loop = (now) => {
+      if (!interiorHouse) {
+        houseAnimFrame = null;
+        return;
+      }
+      const h = interiorHouse.house;
+      window.PixelArt.renderHouseRoom(canvas, {
+        level: h.level,
+        pets: h.pets || [],
+        isOwn: h.isOwn,
+        t: Math.max(0, (now - started) / 1000)
+      });
+      houseAnimFrame = requestAnimationFrame(loop);
+    };
+    houseAnimFrame = requestAnimationFrame(loop);
+  }
+
+  function renderHouseControls() {
+    if (!interiorHouse) return;
+    const { house } = interiorHouse;
+    const btn = $('interior-action');
+    const shopBox = $('interior-shop');
+    shopBox.innerHTML = '';
+    const action = house.action || {};
+    btn.style.display = '';
+    btn.disabled = false;
+    btn.textContent = action.label || 'Осмотреться';
+    const remain = Math.ceil((houseCooldownUntil - Date.now()) / 1000);
+    if (remain > 0 && action.kind === 'house') startInteriorCooldown();
+
+    const upBtn = $('house-upgrade-btn');
+    const costs = city.houseCosts || [0, 60, 120, 180];
+    if (house.isOwn && house.level < 4) {
+      const cost = costs[house.level] || 180;
+      upBtn.hidden = false;
+      upBtn.disabled = self.coins < cost;
+      upBtn.textContent = self.coins < cost ? `⬆ Улучшить дом — нужно ${cost} ◆` : `⬆ Улучшить дом за ${cost} ◆`;
+    } else {
+      upBtn.hidden = true;
+    }
   }
 
   function renderInteriorAction() {
@@ -436,7 +532,7 @@
       btn.disabled = false;
       btn.textContent = action.label || 'Осмотреться';
       const remain = Math.ceil((interiorCooldownUntil - Date.now()) / 1000);
-      if (remain > 0) startInteriorCooldown(remain);
+      if (remain > 0) startInteriorCooldown();
     }
   }
 
@@ -451,18 +547,28 @@
     interiorTimer = null;
   }
 
+  function actionContext() {
+    if (interiorHouse) {
+      return { action: interiorHouse.house.action || {}, until: () => houseCooldownUntil };
+    }
+    if (interiorBuilding) {
+      return { action: interiorBuilding.interior.action || {}, until: () => interiorCooldownUntil };
+    }
+    return null;
+  }
+
   function startInteriorCooldown() {
     stopInteriorCooldown();
     const tick = () => {
-      if (!interiorBuilding) return stopInteriorCooldown();
-      const action = interiorBuilding.interior.action || {};
-      if (action.kind === 'shop') return stopInteriorCooldown();
+      const ctx = actionContext();
+      if (!ctx) return stopInteriorCooldown();
+      if (ctx.action.kind === 'shop' || ctx.action.kind === 'visit') return stopInteriorCooldown();
       const btn = $('interior-action');
-      const left = Math.ceil((interiorCooldownUntil - Date.now()) / 1000);
+      const left = Math.ceil((ctx.until() - Date.now()) / 1000);
       if (left <= 0) {
         stopInteriorCooldown();
         btn.disabled = false;
-        btn.textContent = action.label || 'Осмотреться';
+        btn.textContent = ctx.action.label || 'Осмотреться';
         return;
       }
       btn.disabled = true;
@@ -499,11 +605,78 @@
     }
   }
 
+  async function doHouseAction() {
+    if (!interiorHouse) return;
+    const btn = $('interior-action');
+    btn.disabled = true;
+    try {
+      const g = game.grid;
+      await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
+      const data = await api('/api/house/action', { method: 'POST', body: { plot: interiorHouse.house.plot } });
+      if (typeof data.coins === 'number') self.coins = data.coins;
+      renderHUD();
+      showInteriorResult(data.text, data.kind === 'coins' ? 'gold' : 'blue');
+      haptic('success');
+      if (data.kind === 'coins') {
+        houseCooldownUntil = Date.now() + (Number(data.cooldown) || 30) * 1000;
+        startInteriorCooldown();
+      } else {
+        btn.disabled = false;
+      }
+    } catch (err) {
+      const m = /Подожди (\d+)/.exec(err.message);
+      if (m) {
+        houseCooldownUntil = Date.now() + Number(m[1]) * 1000;
+        showInteriorResult(err.message, 'warn');
+        startInteriorCooldown();
+      } else {
+        btn.disabled = false;
+        toastError(err.message);
+      }
+    }
+  }
+
+  async function upgradeHouseFromInterior() {
+    if (!interiorHouse || !interiorHouse.house.isOwn) return;
+    const btn = $('house-upgrade-btn');
+    btn.disabled = true;
+    try {
+      const data = await api('/api/house', { method: 'POST', body: {} });
+      self.coins = data.coins;
+      self.houseLevel = data.level;
+      const me = city.residents.find((r) => r.id === self.id);
+      if (me) me.level = data.level;
+      game?.setState(city, self);
+      renderHUD();
+      const g = game.grid;
+      await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
+      const fresh = await api('/api/house/enter', { method: 'POST', body: { plot: interiorHouse.house.plot } });
+      interiorHouse = { house: fresh.house };
+      $('interior-emoji').textContent = fresh.house.emoji;
+      $('interior-title').textContent = fresh.house.title;
+      $('interior-sub').textContent = `${fresh.house.levelTitle} · уровень ${fresh.house.level}${fresh.house.isOwn ? ' · твой дом' : ''}`;
+      $('interior-desc').textContent = fresh.house.desc;
+      renderHouseControls();
+      showInteriorResult(`Дом улучшен! Теперь это «${fresh.house.levelTitle}».`, 'gold');
+      toast(`Дом улучшен! Уровень ${data.level}`);
+      haptic('success');
+      if (activeTab === 'house') renderTab();
+    } catch (err) {
+      toastError(err.message);
+      renderHouseControls();
+    }
+  }
+
   function closeInterior() {
     if (!$('interior-modal').classList.contains('open')) return;
     $('interior-modal').classList.remove('open');
     interiorBuilding = null;
+    interiorHouse = null;
     stopInteriorCooldown();
+    stopHouseAnim();
+    $('interior-room').classList.remove('house-mode');
+    $('house-upgrade-btn').hidden = true;
+    $('interior-shop').innerHTML = '';
     game?.setInputEnabled(true);
     updateEnterPrompt();
   }
@@ -856,12 +1029,18 @@
     document.addEventListener('fullscreenchange', updateFullscreenIcon);
 
     $('enter-prompt').addEventListener('click', () => {
-      if (nearBuilding) enterBuilding(nearBuilding.id);
+      if (!nearEntrance) return;
+      if (nearEntrance.kind === 'house') enterHouse(nearEntrance.plot);
+      else enterBuilding(nearEntrance.id);
     });
 
     $('interior-close').addEventListener('click', closeInterior);
     $('interior-exit').addEventListener('click', closeInterior);
-    $('interior-action').addEventListener('click', doInteriorAction);
+    $('interior-action').addEventListener('click', () => {
+      if (interiorHouse) doHouseAction();
+      else doInteriorAction();
+    });
+    $('house-upgrade-btn').addEventListener('click', upgradeHouseFromInterior);
     $('interior-modal').addEventListener('click', (e) => {
       if (e.target === $('interior-modal')) closeInterior();
     });
@@ -926,12 +1105,9 @@
         }, 120);
       },
       onSecret: (id) => claimSecret(id),
-      onNearBuilding: (building) => updateEnterPrompt(building),
+      onNearEntrance: (entrance) => updateEnterPrompt(entrance),
       onEnterBuilding: (id) => enterBuilding(id),
-      onHouse: () => {
-        if (activeTab !== 'house') setTab('house');
-        toast('Это твой дом. Улучши его!');
-      }
+      onEnterHouse: (plot) => enterHouse(plot)
     });
     game.setState(city, self);
     game.start();

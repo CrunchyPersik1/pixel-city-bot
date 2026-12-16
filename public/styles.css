@@ -594,6 +594,23 @@ kbd {
   filter: drop-shadow(4px 6px 0 rgba(0, 0, 0, .35));
 }
 .interior-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
+
+.interior-canvas {
+  display: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.interior-room.house-mode {
+  height: auto;
+  background: #0d1424;
+  border-color: var(--gold-dark);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, .35);
+}
+.interior-room.house-mode > div { display: none; }
+.interior-room.house-mode .interior-canvas { display: block; }
 .interior-result {
   display: none;
   padding: 10px 12px;

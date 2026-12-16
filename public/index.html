@@ -44,7 +44,7 @@
       </div>
 
       <button class="enter-prompt" id="enter-prompt">
-        🚪 Войти: <b id="enter-name">Здание</b>
+        <span id="enter-verb">🚪 Войти:</span> <b id="enter-name">Здание</b>
       </button>
 
       <div class="dpad" id="dpad">
@@ -77,7 +77,7 @@
             <div class="interior-emoji" id="interior-emoji">🏠</div>
             <div class="interior-head-text">
               <div class="interior-title" id="interior-title">Здание</div>
-              <div class="interior-sub">Ты внутри · выйди, чтобы продолжить прогулку</div>
+              <div class="interior-sub" id="interior-sub">Ты внутри · выйди, чтобы продолжить прогулку</div>
             </div>
             <button class="icon-btn" id="interior-close" title="Выйти">✕</button>
           </div>
@@ -88,10 +88,12 @@
             <div class="room-counter"></div>
             <div class="room-prop" id="room-prop">🏠</div>
             <div class="room-floor"></div>
+            <canvas class="interior-canvas" id="interior-canvas" width="288" height="162"></canvas>
           </div>
           <p class="interior-desc" id="interior-desc"></p>
           <div class="interior-result" id="interior-result"></div>
           <button class="btn primary" id="interior-action">Осмотреться</button>
+          <button class="btn" id="house-upgrade-btn" hidden>⬆ Улучшить дом</button>
           <div id="interior-shop"></div>
           <button class="btn" id="interior-exit">🚪 Выйти на улицу</button>
         </div>

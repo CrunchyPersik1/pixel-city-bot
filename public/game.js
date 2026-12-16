@@ -597,7 +597,8 @@
       this.path = null;
       this.pendingSecret = null;
       this.pendingBuilding = null;
-      this.nearBuildingId = null;
+      this.pendingHouse = null;
+      this.nearEntranceKey = null;
       this.inputEnabled = true;
       this.facing = 'down';
       this.moving = false;
@@ -649,6 +650,7 @@
           this.path = null;
           this.pendingSecret = null;
           this.pendingBuilding = null;
+          this.pendingHouse = null;
         }
       });
       document.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -674,6 +676,7 @@
         this.path = null;
         this.pendingSecret = null;
         this.pendingBuilding = null;
+        this.pendingHouse = null;
       }
     }
 
@@ -685,6 +688,7 @@
         this.path = null;
         this.pendingSecret = null;
         this.pendingBuilding = null;
+        this.pendingHouse = null;
       }
     }
 
@@ -851,6 +855,7 @@
           this.autoTarget = this.path ? null : { x: sx, y: sy };
           this.pendingSecret = secret.id;
           this.pendingBuilding = null;
+          this.pendingHouse = null;
         }
         return;
       }
@@ -877,24 +882,44 @@
           }
           this.pendingBuilding = building.id;
           this.pendingSecret = null;
+          this.pendingHouse = null;
         }
         return;
       }
 
-      const ownPlot = this.city.plots[this.self.plot];
-      if (ownPlot) {
-        const px = ownPlot.x * TILE;
-        const py = ownPlot.y * TILE;
-        if (wx >= px - 20 && wx <= px + 2 * TILE + 20 && wy >= py - 20 && wy <= py + 2 * TILE + 20) {
-          this.cb.onHouse?.();
-          return;
+      // клик по дому игрока — идём к двери и входим (свой дом или в гости)
+      const plotIdx = (this.city.plots || []).findIndex((p) => tx >= p.x && tx <= p.x + 1 && ty >= p.y && ty <= p.y + 1);
+      if (plotIdx >= 0) {
+        const p = this.city.plots[plotIdx];
+        if (distToBuilding({ x: p.x, y: p.y, w: 2, h: 2 }, g.x, g.y) <= 1) {
+          this.autoTarget = null;
+          this.path = null;
+          this.cb.onEnterHouse?.(plotIdx);
+        } else {
+          const doorX = (p.x + 1) * TILE;
+          const doorY = (p.y + 2) * TILE + TILE / 2;
+          const doorTx = clamp(p.x + 1, 0, COLS - 1);
+          const doorTy = clamp(p.y + 2, 0, ROWS - 1);
+          const path = this.findPath(g.x, g.y, doorTx, doorTy);
+          if (path) {
+            this.path = path.concat([{ x: doorX, y: doorY }]);
+            this.autoTarget = null;
+          } else {
+            this.path = null;
+            this.autoTarget = { x: doorX, y: doorY };
+          }
+          this.pendingHouse = plotIdx;
+          this.pendingBuilding = null;
+          this.pendingSecret = null;
         }
+        return;
       }
 
       this.autoTarget = { x: clamp(wx, TILE, WORLD_W - TILE), y: clamp(wy, TILE, WORLD_H - TILE) };
       this.path = null;
       this.pendingSecret = null;
       this.pendingBuilding = null;
+      this.pendingHouse = null;
     }
 
     updateFacing(dx, dy) {
@@ -924,6 +949,7 @@
           this.path = null;
           this.pendingSecret = null;
           this.pendingBuilding = null;
+          this.pendingHouse = null;
           this.updateFacing(dx, dy);
           const len = Math.hypot(dx, dy) || 1;
           this.tryMove(dx / len * SPEED * dt, dy / len * SPEED * dt);
@@ -943,6 +969,7 @@
               this.path = null;
               this.autoTarget = null;
               this.pendingBuilding = null;
+              this.pendingHouse = null;
             }
           }
         } else if (this.autoTarget) {
@@ -960,6 +987,7 @@
             if (!moved) {
               this.autoTarget = null;
               this.pendingBuilding = null;
+              this.pendingHouse = null;
             }
           }
         }
@@ -1001,17 +1029,51 @@
         }
       }
 
-      // ближайшее здание: показываем кнопку «Войти»
+      // вход в дом, к которому шли
+      if (this.pendingHouse !== null) {
+        const p = (this.city.plots || [])[this.pendingHouse];
+        if (!p) {
+          this.pendingHouse = null;
+        } else if (distToBuilding({ x: p.x, y: p.y, w: 2, h: 2 }, tile.x, tile.y) <= 1) {
+          const idx = this.pendingHouse;
+          this.pendingHouse = null;
+          this.autoTarget = null;
+          this.path = null;
+          this.cb.onEnterHouse?.(idx);
+        }
+      }
+
+      // ближайший вход (здание или дом): показываем кнопку «Войти»
       let near = null;
       let best = 99;
       for (const b of this.city.buildings || []) {
         const d = distToBuilding(b, tile.x, tile.y);
-        if (d <= 1 && d < best) { best = d; near = b; }
+        if (d <= 1 && d < best) {
+          best = d;
+          near = { kind: 'building', key: `b:${b.id}`, id: b.id, name: b.name };
+        }
       }
-      const nearId = near ? near.id : null;
-      if (nearId !== this.nearBuildingId) {
-        this.nearBuildingId = nearId;
-        this.cb.onNearBuilding?.(near);
+      const plots = this.city.plots || [];
+      for (let i = 0; i < plots.length; i++) {
+        const p = plots[i];
+        const d = distToBuilding({ x: p.x, y: p.y, w: 2, h: 2 }, tile.x, tile.y);
+        if (d <= 1 && d < best) {
+          best = d;
+          const isOwn = this.self && this.self.plot === i;
+          const owner = (this.city.residents || []).find((r) => r.plot === i && (!this.self || r.id !== this.self.id));
+          near = {
+            kind: 'house',
+            key: `h:${i}`,
+            plot: i,
+            own: isOwn,
+            name: isOwn ? 'Мой дом' : `Дом: ${owner ? owner.name : 'сосед'}`
+          };
+        }
+      }
+      const nearKey = near ? near.key : null;
+      if (nearKey !== this.nearEntranceKey) {
+        this.nearEntranceKey = nearKey;
+        this.cb.onNearEntrance?.(near);
       }
 
       // след для питомцев
@@ -1155,9 +1217,18 @@
         }
       }
 
-      // дома жителей
-      for (const resident of this.city.residents) {
-        const plot = this.city.plots[resident.plot];
+      // дома жителей (на один участок — один дом; свой дом в приоритете)
+      const plotOwners = new Map();
+      for (const resident of this.city.residents || []) {
+        const cur = plotOwners.get(resident.plot);
+        const isSelf = this.self && resident.id === this.self.id;
+        const curSelf = cur && this.self && cur.id === this.self.id;
+        if (!cur || isSelf || (!curSelf && (resident.level || 1) > (cur.level || 1))) {
+          plotOwners.set(resident.plot, resident);
+        }
+      }
+      for (const [plotIndex, resident] of plotOwners) {
+        const plot = this.city.plots[plotIndex];
         if (!plot) continue;
         const px = plot.x * TILE;
         const py = plot.y * TILE;
@@ -1322,5 +1393,356 @@
     }
   }
 
+  // ---------- Пиксельная комната дома игрока (для модалки интерьера) ----------
+  const HOUSE_THEMES = {
+    1: {
+      wall: '#8a5a3a', wallDark: '#6f452b', wallLight: '#9c6a47',
+      floor: '#7a4f33', floorLine: '#643f28', trim: '#5a3b28',
+      rugA: '#b5462f', rugB: '#e3b25c', blanket: '#b5462f', blanket2: '#e3b25c', bed: '#6b4a30'
+    },
+    2: {
+      wall: '#dcb98a', wallDark: '#c49f70', wallLight: '#ecd0a6',
+      floor: '#a06b42', floorLine: '#855634', trim: '#6b4a30',
+      rugA: '#3fa0a8', rugB: '#e9fffb', blanket: '#3fa0a8', blanket2: '#e9fffb', bed: '#7a563a'
+    },
+    3: {
+      wall: '#e8d6b4', wallDark: '#d0bb95', wallLight: '#f5e8cd',
+      floor: '#b07a4a', floorLine: '#97653a', trim: '#7a5a3f',
+      rugA: '#7f6bd6', rugB: '#f3ecff', blanket: '#4a7fd6', blanket2: '#bcdcff', bed: '#8a6444'
+    },
+    4: {
+      wall: '#5e4a7a', wallDark: '#4a3963', wallLight: '#705a92',
+      floor: '#6b4a3a', floorLine: '#573a2e', trim: '#ffcc66',
+      rugA: '#a8324a', rugB: '#ffd166', blanket: '#8a3a5a', blanket2: '#ffd166', bed: '#c9a24a'
+    }
+  };
+
+  function drawRoomWindow(ctx, x, y, w, h, th, t, level) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x - 3, y - 3, w + 6, h + 6, th.trim);
+    r(x, y, w, h, '#5aa7e0');
+    r(x, y, w, 12, '#7ec8ff');
+    const cloud = ((Math.floor(t * 2) % (w - 8)) + (w - 8)) % (w - 8);
+    r(x + cloud, y + 12, 12, 3, 'rgba(255,255,255,.85)');
+    r(x + ((cloud + 18) % (w - 12)), y + 18, 9, 3, 'rgba(255,255,255,.7)');
+    r(x + 32, y + 5, 6, 6, '#ffe08a');
+    r(x, y + h - 10, w, 10, '#3f6f55');
+    r(x + 7, y + h - 14, 10, 6, '#2f5a45');
+    r(x + 26, y + h - 17, 13, 9, '#356350');
+    r(x + Math.floor(w / 2) - 1, y, 2, h, th.trim);
+    r(x, y + Math.floor(h / 2) - 1, w, 2, th.trim);
+    r(x - 5, y + h + 3, w + 10, 4, th.trim);
+    r(x - 5, y + h + 3, w + 10, 1, 'rgba(255,255,255,.25)');
+    if (level >= 2) {
+      r(x + 6, y + h - 2, 8, 5, '#c96a4a');
+      r(x + 8, y + h - 8, 2, 6, '#3f8f52');
+      r(x + 6, y + h - 10, 5, 4, level >= 4 ? '#ff92b3' : '#ffcc66');
+    }
+  }
+
+  function drawRoomFire(ctx, cx, baseY, t) {
+    const f = ((Math.floor(t * 9) % 3) + 3) % 3;
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(cx - 9, baseY - 4, 18, 4, '#5a3b28');
+    r(cx - 7, baseY - 6, 14, 3, '#6f4a30');
+    const shapes = [
+      [[-6, -14, 12, 10], [-3, -20, 6, 8], [-8, -10, 16, 8]],
+      [[-5, -16, 10, 12], [-8, -12, 6, 10], [2, -22, 6, 10]],
+      [[-7, -12, 14, 8], [-2, -18, 6, 8], [3, -14, 5, 8]]
+    ];
+    const sh = shapes[f];
+    ctx.fillStyle = '#ff6b3a';
+    sh.forEach(([dx, dy, w, h]) => ctx.fillRect(cx + dx, baseY + dy, w, h));
+    ctx.fillStyle = '#ffb347';
+    sh.forEach(([dx, dy, w, h]) => ctx.fillRect(cx + dx + 2, baseY + dy + 3, Math.max(2, w - 4), Math.max(2, h - 3)));
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillRect(cx - 2, baseY - 8, 4, 5);
+  }
+
+  function drawRoomStove(ctx, x, y, t) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x + 14, y - 18, 12, 26, '#9aa3b5');
+    r(x + 12, y - 20, 16, 4, '#7d8699');
+    r(x, y + 8, 40, 48, '#c9cfdb');
+    r(x, y + 8, 40, 5, '#e6ebf3');
+    r(x + 30, y + 13, 10, 43, '#aab2c2');
+    r(x, y + 50, 40, 6, '#7d8699');
+    r(x + 6, y + 16, 24, 26, '#241a1e');
+    drawRoomFire(ctx, x + 18, y + 40, t);
+    r(x + 32, y + 24, 4, 4, '#ffcc66');
+    ctx.save();
+    ctx.globalAlpha = 0.10 + 0.04 * Math.sin(t * 6);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(x - 16, y + 12, 72, 56);
+    ctx.restore();
+  }
+
+  function drawRoomFireplace(ctx, x, y, th, t, level) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    const w = 50;
+    const h = 70;
+    r(x + 12, y - 14, 26, 18, '#7a4a3a');
+    r(x + 12, y - 14, 26, 3, '#8f5a46');
+    r(x, y, w, h, '#8a4a3a');
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 5; col++) {
+        const bx = x + col * 12 - (row % 2) * 6;
+        const by = y + 8 + row * 8;
+        ctx.fillStyle = (row + col) % 2 ? '#8a4a3a' : '#7c4033';
+        ctx.fillRect(Math.max(x, bx), by, Math.min(11, x + w - Math.max(x, bx)), 7);
+      }
+    }
+    r(x - 4, y, w + 8, 6, '#5a3b28');
+    r(x - 4, y, w + 8, 2, '#7a563a');
+    r(x + 12, y + 28, 26, 38, '#241a1e');
+    r(x + 12, y + 28, 26, 3, '#3a2a2e');
+    drawRoomFire(ctx, x + 25, y + 66, t);
+    if (level >= 3) {
+      r(x + 6, y - 12, 10, 12, '#5a3b28');
+      r(x + 8, y - 10, 6, 6, '#f3ead8');
+    }
+    if (level >= 4) {
+      r(x + 34, y - 10, 8, 10, '#ffd166');
+      r(x + 36, y - 16, 4, 6, '#7ee29a');
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.05 * Math.sin(t * 7);
+    ctx.fillStyle = '#ff9f43';
+    ctx.fillRect(x - 20, y + 12, w + 40, h - 8);
+    ctx.restore();
+  }
+
+  function drawRoomStairs(ctx, x, yBase, th) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    const steps = 7;
+    for (let i = 0; i < steps; i++) {
+      const sx = x + i * 4;
+      const sy = yBase - (i + 1) * 8;
+      const w = 36 - i * 4;
+      r(sx, sy, w, 8, i % 2 ? '#8a6444' : '#7a563a');
+      r(sx, sy, w, 2, '#a87b55');
+      r(sx, sy + 6, w, 2, 'rgba(0,0,0,.22)');
+    }
+    for (let i = 0; i < steps; i++) {
+      const px = x + i * 4 + 2;
+      const py = yBase - (i + 1) * 8 - 12;
+      r(px, py, 2, 12, th.trim);
+      r(px, py, 6, 2, th.trim);
+    }
+  }
+
+  function drawRoomBed(ctx, x, y, th, level) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    const w = level >= 3 ? 76 : 66;
+    const headH = level >= 4 ? 34 : level === 3 ? 28 : level === 2 ? 22 : 16;
+    r(x + 4, y + 40, w - 2, 5, 'rgba(0,0,0,.25)');
+    r(x, y + 12 - headH, 8, headH + 8, th.bed);
+    r(x + 1, y + 13 - headH, 6, 2, 'rgba(255,255,255,.18)');
+    if (level >= 4) {
+      r(x + w - 6, y + 6 - headH, 5, headH + 22, th.trim);
+      r(x, y + 4 - headH, w, 6, '#8a3a5a');
+      r(x, y + 10 - headH, w, 2, th.trim);
+    }
+    r(x + 4, y + 26, w - 8, 10, th.bed);
+    r(x + 4, y + 26, w - 8, 2, 'rgba(255,255,255,.16)');
+    r(x + 6, y + 14, w - 12, 14, '#f3ead8');
+    r(x + 8, y + 10, 16, 8, '#ffffff');
+    r(x + 9, y + 11, 14, 2, '#e3dccb');
+    if (level >= 3) r(x + 26, y + 10, 14, 8, '#ffffff');
+    const bx = level >= 3 ? x + 34 : x + 24;
+    r(bx, y + 14, x + w - 6 - bx, 16, th.blanket);
+    r(bx, y + 14, x + w - 6 - bx, 3, th.blanket2);
+    r(bx, y + 26, x + w - 6 - bx, 2, 'rgba(0,0,0,.2)');
+    r(x + 6, y + 36, 4, 6, th.bed);
+    r(x + w - 10, y + 36, 4, 6, th.bed);
+  }
+
+  function drawRoomTable(ctx, x, y, th, level, t) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x, y, 42, 6, th.bed);
+    r(x, y, 42, 2, 'rgba(255,255,255,.18)');
+    if (level >= 2) r(x + 8, y + 2, 26, 5, level >= 4 ? '#ffd166' : '#f3ead8');
+    r(x + 4, y + 6, 4, 16, th.bed);
+    r(x + 34, y + 6, 4, 16, th.bed);
+    r(x + 4, y + 20, 34, 2, 'rgba(0,0,0,.2)');
+    if (level <= 2) {
+      r(x + 18, y - 10, 6, 10, '#3b4a6b');
+      r(x + 14, y - 18, 14, 8, '#ffcc66');
+      r(x + 16, y - 16, 10, 4, '#fff3c4');
+      ctx.save();
+      ctx.globalAlpha = 0.18 + 0.05 * Math.sin(t * 5);
+      ctx.fillStyle = '#ffe6a3';
+      ctx.fillRect(x + 6, y - 24, 30, 22);
+      ctx.restore();
+    } else {
+      r(x + 18, y - 8, 8, 8, '#c96a4a');
+      r(x + 21, y - 16, 2, 8, '#3f8f52');
+      r(x + 16, y - 14, 5, 5, level >= 4 ? '#ff92b3' : '#ffcc66');
+      r(x + 24, y - 17, 5, 5, level >= 4 ? '#c9a2ff' : '#ff8fa3');
+    }
+  }
+
+  function drawRoomPicture(ctx, x, y, w, h, frame, inner) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x, y, w, h, frame);
+    r(x + 3, y + 3, w - 6, h - 6, inner);
+    r(x + 5, y + h - 9, w - 10, 4, 'rgba(0,0,0,.25)');
+    r(x + w - 10, y + 5, 4, 4, 'rgba(255,255,255,.45)');
+  }
+
+  function drawRoomTrophies(ctx, x, y) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x, y + 20, 36, 3, '#6b4a30');
+    r(x, y + 23, 4, 4, '#5a3b28');
+    r(x + 32, y + 23, 4, 4, '#5a3b28');
+    r(x + 4, y + 8, 9, 12, '#ffd166');
+    r(x + 6, y + 4, 5, 4, '#ffd166');
+    r(x + 2, y + 11, 2, 5, '#ffd166');
+    r(x + 13, y + 11, 2, 5, '#ffd166');
+    r(x + 5, y + 19, 7, 2, '#c9a24a');
+    r(x + 20, y + 10, 9, 10, '#c9cfdb');
+    r(x + 22, y + 6, 5, 4, '#c9cfdb');
+    r(x + 21, y + 19, 7, 2, '#9aa3b5');
+    r(x + 31, y + 12, 3, 8, '#ffd166');
+    r(x + 29, y + 14, 7, 3, '#ffd166');
+  }
+
+  function drawRoomChandelier(ctx, cx, y, t) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(cx - 1, y, 2, 10, '#c9a24a');
+    r(cx - 14, y + 10, 28, 4, '#ffd166');
+    r(cx - 10, y + 14, 20, 3, '#c9a24a');
+    [-12, -4, 4, 12].forEach((dx, i) => {
+      r(cx + dx - 1, y + 6, 3, 5, '#f3ead8');
+      const flick = (Math.floor(t * 7) + i) % 2;
+      r(cx + dx, y + 3 + flick, 2, 3, '#ffe08a');
+    });
+    r(cx - 16, y + 14, 3, 5, '#ffe08a');
+    r(cx + 13, y + 14, 3, 5, '#ffe08a');
+    r(cx - 2, y + 17, 4, 5, '#ffe08a');
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.04 * Math.sin(t * 4);
+    ctx.fillStyle = '#ffe6a3';
+    ctx.fillRect(cx - 34, y + 4, 68, 46);
+    ctx.restore();
+  }
+
+  function drawRoomBowl(ctx, x, y, th) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x, y + 4, 16, 6, th.rugA);
+    r(x + 1, y + 3, 14, 2, th.trim);
+    r(x + 3, y + 6, 10, 2, th.rugB);
+    r(x + 6, y, 4, 3, '#f3ead8');
+  }
+
+  function renderHouseRoom(canvas, opts) {
+    const o = opts || {};
+    const level = Math.max(1, Math.min(4, o.level || 1));
+    const pets = Array.isArray(o.pets) ? o.pets.slice(0, 5) : [];
+    const t = Number(o.t) || 0;
+    const W = 288;
+    const H = 162;
+    const WALL_H = 104;
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const th = HOUSE_THEMES[level];
+    const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+
+    // стена
+    r(0, 0, W, WALL_H, th.wall);
+    if (level === 1) {
+      for (let y = 0; y < WALL_H; y += 12) {
+        r(0, y, W, 2, th.wallDark);
+        r(0, y + 2, W, 1, th.wallLight);
+        for (let x = 10 + ((y / 12) % 2) * 14; x < W; x += 44) r(x, y + 4, 2, 5, th.wallDark);
+      }
+    } else if (level === 2) {
+      for (let i = 0; i < 30; i++) {
+        const hx = hash(i * 7 + 3, 11) % W;
+        const hy = hash(i * 13 + 5, 29) % (WALL_H - 18);
+        r(hx, hy, 2, 2, th.wallDark);
+      }
+      r(0, WALL_H - 14, W, 14, th.wallDark);
+      r(0, WALL_H - 15, W, 1, th.wallLight);
+    } else if (level === 3) {
+      for (let x = 0; x < W; x += 16) r(x, 0, 2, WALL_H - 14, th.wallLight);
+      r(0, WALL_H - 14, W, 14, th.wallDark);
+      r(0, WALL_H - 15, W, 1, th.wallLight);
+    } else {
+      for (let x = 8; x < W; x += 24) {
+        r(x, 8, 2, WALL_H - 24, th.wallLight);
+        for (let y = 20; y < WALL_H - 22; y += 18) r(x + 10, y, 2, 2, '#c9a24a');
+      }
+      r(0, 0, W, 6, th.trim);
+      r(0, 6, W, 1, '#8a6a2a');
+      r(0, WALL_H - 12, W, 12, '#4a3963');
+      r(0, WALL_H - 13, W, 1, th.trim);
+    }
+
+    // пол
+    r(0, WALL_H, W, H - WALL_H, th.floor);
+    r(0, WALL_H, W, 3, 'rgba(0,0,0,.25)');
+    for (let y = WALL_H + 10; y < H; y += 10) r(0, y, W, 1, th.floorLine);
+    for (let row = 0, y = WALL_H + 3; y < H; y += 10, row++) {
+      for (let x = (row % 2) * 20 + 6; x < W; x += 40) r(x, y, 1, 7, th.floorLine);
+    }
+
+    // окно
+    drawRoomWindow(ctx, 24, 16, 48, 40, th, t, level);
+
+    // ковёр
+    r(92, 128, 124, 26, th.rugA);
+    r(96, 131, 116, 20, th.rugB);
+    r(102, 135, 104, 12, th.rugA);
+    r(92, 128, 124, 2, 'rgba(255,255,255,.18)');
+
+    // печь / камин
+    if (level === 1) drawRoomStove(ctx, 240, 46, t);
+    else drawRoomFireplace(ctx, 232, 34, th, t, level);
+
+    // лестница на второй этаж
+    if (level >= 3) drawRoomStairs(ctx, 94, 102, th);
+
+    // кровать
+    drawRoomBed(ctx, 12, 88, th, level);
+
+    // столик
+    drawRoomTable(ctx, 128, 106, th, level, t);
+
+    // декор стен
+    if (level === 2) drawRoomPicture(ctx, 134, 24, 30, 22, '#ffcc66', '#3fa0a8');
+    if (level === 3) drawRoomPicture(ctx, 132, 24, 30, 22, '#7ec8ff', '#2f6f55');
+    if (level === 4) {
+      drawRoomPicture(ctx, 128, 22, 28, 20, '#ffd166', '#7a2f3a');
+      drawRoomPicture(ctx, 160, 26, 24, 18, '#ff92b3', '#3b2f7a');
+      drawRoomTrophies(ctx, 190, 20);
+      drawRoomChandelier(ctx, 144, 0, t);
+    }
+
+    // миска питомца
+    drawRoomBowl(ctx, 222, 116, th);
+
+    // питомцы хозяина
+    if (pets.length) {
+      pets.forEach((type, i) => {
+        const bob = Math.round(Math.sin(t * 3 + i * 1.4) * 1);
+        const px = 108 + i * 21;
+        const py = 134 + bob;
+        ctx.fillStyle = 'rgba(0,0,0,.22)';
+        ctx.fillRect(px + 2, 150, 12, 3);
+        drawPattern(ctx, SPRITES[type] || SPRITES.cat, PET_COLORS[type] || PET_COLORS.cat, px, py, 2);
+      });
+    }
+
+    // тёплый отсвет от огня
+    ctx.save();
+    ctx.globalAlpha = 0.08 + 0.03 * Math.sin(t * 6);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(0, WALL_H - 26, W, 26);
+    ctx.restore();
+  }
+
+  window.PixelArt = { renderHouseRoom };
   window.PixelGame = PixelGame;
 })();
