@@ -274,6 +274,10 @@ const WEBHOOK_SECRET = crypto.createHash('sha256').update(`webhook:${BOT_TOKEN}`
 let bot = null;
 if (BOT_TOKEN) {
   bot = new Bot(BOT_TOKEN);
+  bot.catch((err) => {
+    const e = err.error || err;
+    console.error('Bot handler error:', e?.message || String(e));
+  });
   const openButton = {
     reply_markup: {
       inline_keyboard: [[{ text: 'Открыть Пиксель-Город', web_app: { url: WEBAPP_URL } }]]
