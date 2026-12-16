@@ -151,7 +151,10 @@ const INTERIORS = {
   }
 };
 
-const ADMIN_KEY = (process.env.ADMIN_KEY || 'pixel-admin-dev').trim();
+// Ключ админа: из env ADMIN_KEY, иначе секретный ключ, производный от BOT_TOKEN
+const ADMIN_KEY = (process.env.ADMIN_KEY || (BOT_TOKEN
+  ? `pxl-${crypto.createHash('sha256').update(`pixel-admin:${BOT_TOKEN}`).digest('hex').slice(0, 12)}`
+  : 'pixel-admin-dev')).trim();
 
 const DEFAULT_PROMOS = [
   { code: 'PIXELSTART', coins: 100, pet: null, maxUses: 0, used: 0, active: true, createdAt: Date.now() },
