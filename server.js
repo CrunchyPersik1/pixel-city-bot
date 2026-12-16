@@ -315,7 +315,14 @@ if (BOT_TOKEN) {
   });
 
   if (USE_WEBHOOK) {
-    app.post(WEBHOOK_PATH, webhookCallback(bot, 'express', { secretToken: WEBHOOK_SECRET }));
+    const handleWebhook = webhookCallback(bot, 'express', { secretToken: WEBHOOK_SECRET });
+    app.post(WEBHOOK_PATH, (req, res) => {
+      handleWebhook(req, res).catch((err) => {
+        const e = err?.error || err;
+        console.error('Webhook handler error:', e?.message || String(e));
+        if (!res.headersSent) res.sendStatus(200);
+      });
+    });
   }
 }
 
