@@ -306,7 +306,7 @@
     setTimeout(() => $('boot')?.remove(), 400);
 
     if (!initData) {
-      setTimeout(() => toast('Демо-режим: открой бота в Telegram, чтобы сохранить город'), 900);
+      setTimeout(() => toast('Демо-режим. Открой @Mir_pixelbot в Telegram, чтобы играть в своём аккаунте'), 900);
     }
   }
 
