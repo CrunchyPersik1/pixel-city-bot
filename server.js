@@ -270,7 +270,10 @@ let saveTimer = null;
 function saveDb() {
   try {
     fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-    fs.writeFileSync(DATA_FILE, JSON.stringify(db));
+    // Атомарная запись: сначала во временный файл, потом переименование
+    const tmp = `${DATA_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(db));
+    fs.renameSync(tmp, DATA_FILE);
   } catch (err) {
     console.error('Failed to save data:', err.message);
   }
@@ -336,6 +339,8 @@ function ensureUser(tgUser) {
       lastInterior: 0,
       puzzleDone: {},
       puzzle: null,
+      rev: 0,
+      updatedAt: Date.now(),
       createdAt: Date.now(),
       lastSeen: Date.now()
     };
@@ -347,6 +352,7 @@ function ensureUser(tgUser) {
   if (!Array.isArray(user.strangePets)) user.strangePets = [];
   if (!user.puzzleDone || typeof user.puzzleDone !== 'object') user.puzzleDone = {};
   if (user.puzzle === undefined) user.puzzle = null;
+  if (typeof user.rev !== 'number') user.rev = 0;
   user.lastSeen = Date.now();
   return user;
 }
@@ -381,6 +387,125 @@ function residentsList() {
     level: u.houseLevel,
     pets: allPetTypes(u)
   }));
+}
+
+// ---------- Облачные сохранения ----------
+// На бесплатном Render диск эфемерный: после перезапуска/засыпания data/state.json пропадает.
+// Поэтому каждый игрок хранит подписанный снимок своего прогресса на клиенте
+// (Telegram CloudStorage + localStorage) и при входе присылает его серверу.
+// Сервер проверяет подпись и, если снимок новее серверной записи, восстанавливает прогресс.
+const SAVE_VERSION = 1;
+const SAVE_SECRET = crypto.createHash('sha256')
+  .update(`pixel-city-save-v${SAVE_VERSION}:${BOT_TOKEN || 'pixel-city-dev'}`)
+  .digest();
+const MAX_COINS = 10000000;
+const MAX_RAINBOW = 100000;
+
+function clampInt(value, min, max, fallback) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function saveSnapshot(user) {
+  return {
+    v: SAVE_VERSION,
+    id: String(user.id),
+    rev: user.rev || 0,
+    updatedAt: user.updatedAt || 0,
+    name: user.name,
+    coins: user.coins,
+    rainbow: user.rainbow || 0,
+    houseLevel: user.houseLevel,
+    pets: user.pets || [],
+    strangePets: user.strangePets || [],
+    secrets: user.secrets || [],
+    plot: user.plot,
+    redeemed: user.redeemed || [],
+    puzzleDone: user.puzzleDone || {},
+    lastHouse: user.lastHouse || 0,
+    lastInterior: user.lastInterior || 0
+  };
+}
+
+function signSnapshot(data) {
+  return crypto.createHmac('sha256', SAVE_SECRET).update(JSON.stringify(data)).digest('hex');
+}
+
+function saveFor(user) {
+  const data = saveSnapshot(user);
+  return { data, sig: signSnapshot(data) };
+}
+
+// Каждое изменение постоянных данных игрока увеличивает rev — по нему сравниваются снимки
+function touchUser(user) {
+  user.rev = (user.rev || 0) + 1;
+  user.updatedAt = Date.now();
+  return user;
+}
+
+function applySnapshot(user, save) {
+  if (!save || typeof save !== 'object') return false;
+  const data = save.data;
+  const sig = save.sig;
+  if (!data || typeof data !== 'object' || typeof sig !== 'string') return false;
+  if (data.v !== SAVE_VERSION || String(data.id) !== String(user.id)) return false;
+  const expected = signSnapshot(data);
+  if (expected.length !== sig.length) return false;
+  if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return false;
+  const rev = clampInt(data.rev, 0, Number.MAX_SAFE_INTEGER, 0);
+  if (rev <= (user.rev || 0)) return false;
+
+  if (typeof data.name === 'string' && data.name.trim()) user.name = data.name.trim().slice(0, 32);
+  user.coins = clampInt(data.coins, 0, MAX_COINS, user.coins);
+  user.rainbow = clampInt(data.rainbow, 0, MAX_RAINBOW, 0);
+  user.houseLevel = clampInt(data.houseLevel, 1, 4, 1);
+
+  if (Array.isArray(data.pets)) {
+    const pets = [];
+    for (const raw of data.pets.slice(0, 5)) {
+      if (!raw || typeof raw !== 'object') continue;
+      if (!PET_TYPES[raw.type]) continue;
+      const type = raw.type;
+      pets.push({
+        id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 32) : `p${Date.now().toString(36)}${pets.length}`,
+        type,
+        name: (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : PET_TYPES[type].names[0]).slice(0, 20)
+      });
+    }
+    if (pets.length) user.pets = pets;
+  }
+  if (Array.isArray(data.strangePets)) {
+    user.strangePets = [...new Set(data.strangePets.filter((id) => typeof id === 'string' && STRANGE_PETS[id]))];
+  }
+  if (Array.isArray(data.secrets)) {
+    user.secrets = [...new Set(data.secrets.filter((id) => SECRETS.some((s) => s.id === id)))];
+  }
+  const plot = Number(data.plot);
+  if (Number.isInteger(plot) && plot >= 0 && plot < PLOTS.length) user.plot = plot;
+  if (Array.isArray(data.redeemed)) {
+    user.redeemed = [...new Set(data.redeemed.filter((c) => typeof c === 'string').map((c) => c.slice(0, 20)))];
+  }
+  if (data.puzzleDone && typeof data.puzzleDone === 'object' && !Array.isArray(data.puzzleDone)) {
+    const done = {};
+    for (const [id, ts] of Object.entries(data.puzzleDone)) {
+      if (!ENTERABLE_BUILDINGS.some((b) => b.id === id)) continue;
+      done[id] = Math.max(0, Number(ts) || 0);
+    }
+    user.puzzleDone = done;
+  }
+  user.lastHouse = Math.max(0, Number(data.lastHouse) || 0);
+  user.lastInterior = Math.max(0, Number(data.lastInterior) || 0);
+  user.rev = rev;
+  user.updatedAt = Math.max(0, Number(data.updatedAt) || 0);
+
+  // Возвращаем игрока к родному дому, чтобы он не оказался в стене после восстановления
+  const home = PLOTS[user.plot];
+  if (home) {
+    user.x = home.x;
+    user.y = home.y + 2;
+  }
+  return true;
 }
 
 function cityFor(user) {
@@ -579,7 +704,7 @@ app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.post('/api/auth', (req, res) => {
-  const { initData, devName } = req.body || {};
+  const { initData, devName, save } = req.body || {};
   let tgUser;
   let token;
 
@@ -595,15 +720,18 @@ app.post('/api/auth', (req, res) => {
   }
 
   const user = ensureUser(tgUser);
+  // Если сервер потерял данные (перезапуск на Render) — восстанавливаем прогресс из облачного снимка
+  const restored = applySnapshot(user, save);
+  if (restored) saveDb();
   sessions.set(token, user.id);
   saveDb();
-  res.json({ token, self: publicUser(user), city: cityFor(user), feed: db.feed.slice(0, 20) });
+  res.json({ token, self: publicUser(user), city: cityFor(user), feed: db.feed.slice(0, 20), save: saveFor(user), restored });
 });
 
 app.get('/api/state', (req, res) => {
   const user = getUserFromRequest(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
-  res.json({ self: publicUser(user), city: cityFor(user), feed: db.feed.slice(0, 20) });
+  res.json({ self: publicUser(user), city: cityFor(user), feed: db.feed.slice(0, 20), save: saveFor(user) });
 });
 
 app.post('/api/move', (req, res) => {
@@ -655,8 +783,9 @@ app.post('/api/secret', (req, res) => {
   user.secrets.push(id);
   db.feed.unshift({ name: user.name, secretId: id, text: secret.text, at: Date.now() });
   db.feed = db.feed.slice(0, 50);
+  touchUser(user);
   saveDb();
-  res.json({ ok: true, text: secret.text, reward, coins: user.coins });
+  res.json({ ok: true, text: secret.text, reward, coins: user.coins, save: saveFor(user) });
 });
 
 app.post('/api/house', (req, res) => {
@@ -667,8 +796,9 @@ app.post('/api/house', (req, res) => {
   if (user.coins < cost) return res.status(400).json({ error: `Нужно ${cost} монет` });
   user.coins -= cost;
   user.houseLevel += 1;
+  touchUser(user);
   saveDb();
-  res.json({ ok: true, level: user.houseLevel, coins: user.coins, cost });
+  res.json({ ok: true, level: user.houseLevel, coins: user.coins, cost, save: saveFor(user) });
 });
 
 // ---------- Дома игроков: вход внутрь и действие ----------
@@ -701,7 +831,7 @@ app.post('/api/house/action', (req, res) => {
   // В гостях у соседа — только осматриваемся, без награды
   if (owner.id !== user.id) {
     const line = HOUSE_VISIT_LINES[Math.floor(Math.random() * HOUSE_VISIT_LINES.length)];
-    return res.json({ ok: true, kind: 'visit', text: line, coins: user.coins });
+    return res.json({ ok: true, kind: 'visit', text: line, coins: user.coins, save: saveFor(user) });
   }
 
   const level = Math.max(1, Math.min(4, user.houseLevel || 1));
@@ -714,6 +844,7 @@ app.post('/api/house/action', (req, res) => {
 
   const amount = spec.action.min + Math.floor(Math.random() * (spec.action.max - spec.action.min + 1));
   user.coins += amount;
+  touchUser(user);
   saveDb();
   const line = spec.action.lines[Math.floor(Math.random() * spec.action.lines.length)];
   res.json({
@@ -722,7 +853,8 @@ app.post('/api/house/action', (req, res) => {
     amount,
     coins: user.coins,
     cooldown: cooldownSec,
-    text: `${line} ${amount} монет! Всего: ${user.coins}.`
+    text: `${line} ${amount} монет! Всего: ${user.coins}.`,
+    save: saveFor(user)
   });
 });
 
@@ -763,7 +895,8 @@ app.post('/api/building/puzzle/start', (req, res) => {
       id, building: building.id, name: building.name, level,
       size: cfg.size, board, reward: 1, presses: cfg.presses
     },
-    quest: questFor(user)
+    quest: questFor(user),
+    save: saveFor(user)
   });
 });
 
@@ -803,6 +936,7 @@ app.post('/api/building/puzzle/solve', (req, res) => {
     at: Date.now()
   });
   db.feed = db.feed.slice(0, 50);
+  touchUser(user);
   saveDb();
   res.json({
     ok: true,
@@ -811,7 +945,8 @@ app.post('/api/building/puzzle/solve', (req, res) => {
     puzzles: Object.keys(user.puzzleDone),
     quest: questFor(user),
     building: { id: building.id, name: building.name },
-    text: 'Все огоньки погасли! Ты получаешь 🌈 радужную монету!'
+    text: 'Все огоньки погасли! Ты получаешь 🌈 радужную монету!',
+    save: saveFor(user)
   });
 });
 
@@ -829,12 +964,14 @@ app.post('/api/strange/buy', (req, res) => {
   }
   user.rainbow = rainbow - spec.cost;
   user.strangePets.push(id);
+  touchUser(user);
   saveDb();
   res.json({
     ok: true,
     pet: { id, type: id, name: spec.label },
     rainbow: user.rainbow,
-    strangePets: user.strangePets
+    strangePets: user.strangePets,
+    save: saveFor(user)
   });
 });
 
@@ -853,16 +990,18 @@ app.post('/api/pet', (req, res) => {
     const name = spec.names[user.pets.length % spec.names.length];
     const pet = { id: `p${Date.now().toString(36)}`, type, name };
     user.pets.push(pet);
+    touchUser(user);
     saveDb();
-    return res.json({ ok: true, pet, coins: user.coins });
+    return res.json({ ok: true, pet, coins: user.coins, save: saveFor(user) });
   }
 
   if (action === 'rename') {
     const pet = user.pets.find((p) => p.id === String(req.body?.id || ''));
     if (!pet) return res.status(404).json({ error: 'Питомец не найден' });
     pet.name = String(req.body?.name || '').trim().slice(0, 20) || pet.name;
+    touchUser(user);
     saveDb();
-    return res.json({ ok: true, pet });
+    return res.json({ ok: true, pet, save: saveFor(user) });
   }
 
   res.status(400).json({ error: 'Unknown action' });
@@ -900,7 +1039,8 @@ app.post('/api/enter', (req, res) => {
         available: ps.available,
         nextIn: ps.nextIn
       }
-    }
+    },
+    save: saveFor(user)
   });
 });
 
@@ -926,17 +1066,20 @@ app.post('/api/interior/action', (req, res) => {
     if (!secret) {
       const bonus = 15;
       user.coins += bonus;
+      touchUser(user);
       saveDb();
-      return res.json({ ok: true, kind: 'coins', amount: bonus, coins: user.coins, text: `Все секреты уже найдены! Вот тебе ${bonus} монет за старание.` });
+      return res.json({ ok: true, kind: 'coins', amount: bonus, coins: user.coins, text: `Все секреты уже найдены! Вот тебе ${bonus} монет за старание.`, save: saveFor(user) });
     }
+    touchUser(user);
     saveDb();
-    return res.json({ ok: true, kind: 'hint', secretId: secret.id, text: `Подсказка: ${secret.hint}` });
+    return res.json({ ok: true, kind: 'hint', secretId: secret.id, text: `Подсказка: ${secret.hint}`, save: saveFor(user) });
   }
 
   const amount = action.min + Math.floor(Math.random() * (action.max - action.min + 1));
   user.coins += amount;
+  touchUser(user);
   saveDb();
-  res.json({ ok: true, kind: 'coins', amount, coins: user.coins, text: `Ты получил ${amount} монет! Всего: ${user.coins}.` });
+  res.json({ ok: true, kind: 'coins', amount, coins: user.coins, text: `Ты получил ${amount} монет! Всего: ${user.coins}.`, save: saveFor(user) });
 });
 
 // ---------- Промокоды ----------
@@ -969,8 +1112,9 @@ app.post('/api/promo', (req, res) => {
   }
   user.redeemed.push(code);
   promo.used = (promo.used || 0) + 1;
+  touchUser(user);
   saveDb();
-  res.json({ ok: true, text: `${text} ${parts.join(', ')}!`, coins: user.coins, pet, redeemed: user.redeemed });
+  res.json({ ok: true, text: `${text} ${parts.join(', ')}!`, coins: user.coins, pet, redeemed: user.redeemed, save: saveFor(user) });
 });
 
 // ---------- Админ-панель (только по ключу) ----------
@@ -1068,6 +1212,7 @@ app.post('/api/admin/user/coins', (req, res) => {
   if (!user) return res.status(404).json({ error: 'Игрок не найден' });
   const delta = Math.round(Number(req.body?.delta) || 0);
   user.coins = Math.max(0, Math.min(1000000, user.coins + delta));
+  touchUser(user);
   saveDb();
   res.json({ ok: true, coins: user.coins });
 });
@@ -1240,6 +1385,7 @@ if (BOT_TOKEN) {
       outcome = '🌫️ <i>Пока никого не нашлось. Загляни ещё раз чуть позже!</i>';
       await ctx.answerCallbackQuery({ text: 'Никого нет...' });
     }
+    touchUser(user);
     saveDb();
 
     const text = [
@@ -1279,6 +1425,18 @@ if (BOT_TOKEN) {
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+
+// При остановке сервиса (Render присылает SIGTERM) дописываем отложенное сохранение
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    saveDb();
+    process.exit(0);
+  });
+}
 
 app.listen(PORT, async () => {
   console.log(`Pixel city HTTP server on port ${PORT}`);

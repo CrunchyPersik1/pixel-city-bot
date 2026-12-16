@@ -39,23 +39,140 @@
   let adminKey = '';
   let adminData = null;
 
-  async function api(path, options = {}) {
-    const res = await fetch(path, {
-      method: options.method || 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options.admin && adminKey ? { 'X-Admin-Key': adminKey } : {})
-      },
-      body: options.body ? JSON.stringify(options.body) : undefined
+  // ---------- Облачное сохранение прогресса ----------
+  // Сервер на бесплатном Render теряет data/state.json при перезапуске, поэтому последний
+  // подписанный снимок прогресса хранится у игрока: в Telegram CloudStorage и в localStorage.
+  const SAVE_LS_PREFIX = 'pixel-city-save-v1:';
+  const SAVE_TG_KEY = 'pixel_city_save_v1';
+  const SAVE_TG_MAX = 4000;
+  const saveOwnerKey = (() => {
+    const u = tg?.initDataUnsafe?.user;
+    if (u && u.id) return String(u.id);
+    const params = new URLSearchParams(location.search);
+    return `dev:${params.get('name') || 'Гость'}`;
+  })();
+  const SAVE_LS_KEY = SAVE_LS_PREFIX + saveOwnerKey;
+  let authBody = null;
+  let authInFlight = null;
+
+  function saveRev(save) {
+    return save && save.data && Number(save.data.rev) > 0 ? Number(save.data.rev) : 0;
+  }
+
+  function readLocalSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_LS_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.data && typeof parsed.sig === 'string' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function tgCloudGet(key) {
+    return new Promise((resolve) => {
+      try {
+        const cs = tg?.CloudStorage;
+        if (!cs || typeof cs.getItem !== 'function') return resolve(null);
+        let settled = false;
+        const finish = (value) => {
+          if (settled) return;
+          settled = true;
+          resolve(value);
+        };
+        setTimeout(() => finish(null), 1500);
+        cs.getItem(key, (err, value) => {
+          if (err || !value) return finish(null);
+          try {
+            const parsed = JSON.parse(value);
+            finish(parsed && parsed.data && typeof parsed.sig === 'string' ? parsed : null);
+          } catch {
+            finish(null);
+          }
+        });
+      } catch {
+        resolve(null);
+      }
     });
+  }
+
+  async function loadBestSave() {
+    const local = readLocalSave();
+    const cloud = await tgCloudGet(SAVE_TG_KEY);
+    if (saveRev(cloud) > saveRev(local)) return cloud;
+    return local || cloud;
+  }
+
+  function storeSave(save) {
+    if (!save || !save.data || typeof save.sig !== 'string') return;
+    const local = readLocalSave();
+    if (saveRev(save) < saveRev(local)) return;
+    const raw = JSON.stringify(save);
+    try {
+      localStorage.setItem(SAVE_LS_KEY, raw);
+    } catch { /* переполнено — не страшно */ }
+    try {
+      const cs = tg?.CloudStorage;
+      if (cs && typeof cs.setItem === 'function' && raw.length <= SAVE_TG_MAX) {
+        cs.setItem(SAVE_TG_KEY, raw, () => {});
+      }
+    } catch { /* CloudStorage недоступен */ }
+  }
+
+  function applyAuthState() {
+    if (game) game.setState(city, self);
+    renderHUD();
+    if (activeTab === 'houses') renderHouses();
+  }
+
+  async function performAuth() {
+    if (authInFlight) return authInFlight;
+    authInFlight = (async () => {
+      const saved = await loadBestSave();
+      const body = { ...(authBody || {}), ...(saved ? { save: saved } : {}) };
+      const auth = await api('/api/auth', { method: 'POST', body, noRetry: true });
+      token = auth.token;
+      self = auth.self;
+      city = auth.city;
+      feed = auth.feed || [];
+      return auth;
+    })();
+    try {
+      return await authInFlight;
+    } finally {
+      authInFlight = null;
+    }
+  }
+
+  async function api(path, options = {}) {
+    let res;
+    try {
+      res = await fetch(path, {
+        method: options.method || 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(options.admin && adminKey ? { 'X-Admin-Key': adminKey } : {})
+        },
+        body: options.body ? JSON.stringify(options.body) : undefined
+      });
+    } catch {
+      throw new Error('Нет связи с городом. Проверь интернет и попробуй ещё раз.');
+    }
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== '/api/auth' && authBody && !options.noRetry) {
+      // Сервер перезапустился и забыл сессию — входим заново (прогресс подтянется из облака) и повторяем запрос
+      await performAuth();
+      applyAuthState();
+      return api(path, { ...options, noRetry: true });
+    }
     if (!res.ok) {
       const err = new Error(data.error || 'Ошибка сервера');
       err.status = res.status;
       err.data = data;
       throw err;
     }
+    if (data.save) storeSave(data.save);
     return data;
   }
 
@@ -1654,14 +1771,13 @@
 
     const params = new URLSearchParams(location.search);
     const initData = tg?.initData || '';
-    const body = initData ? { initData } : { devName: params.get('name') || 'Гость' };
+    authBody = initData ? { initData } : { devName: params.get('name') || 'Гость' };
 
     $('boot-sub').textContent = 'Строим твой квартал...';
-    const auth = await api('/api/auth', { method: 'POST', body });
-    token = auth.token;
-    self = auth.self;
-    city = auth.city;
-    feed = auth.feed || [];
+    const auth = await performAuth();
+    if (auth.restored) {
+      setTimeout(() => toast('☁️ Прогресс восстановлен из облачного сохранения'), 700);
+    }
 
     game = new window.PixelGame($('city'), $('stage'), {
       onMove: (x, y) => {
@@ -1700,7 +1816,7 @@
     startMultiplayer();
     initAdmin().catch(() => {});
 
-    if (!initData) {
+    if (!initData && !auth.restored) {
       setTimeout(() => toast('Демо-режим. Открой @Mir_pixelbot в Telegram, чтобы играть в своём аккаунте'), 900);
     }
   }

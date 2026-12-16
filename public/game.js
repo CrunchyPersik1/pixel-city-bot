@@ -1825,7 +1825,7 @@
         const px = plot.x * TILE;
         const py = plot.y * TILE;
         if (!visible(px + 32, py + 32, 120)) continue;
-        this.drawHouse(ctx, px, py, resident.level || 1, resident.id === this.self.id);
+        this.drawCityHouse(ctx, px, py, resident.level || 1, resident.id === this.self.id, resident.name);
       }
 
       // актёры (игроки и питомцы) — сортировка по y
@@ -1843,7 +1843,8 @@
       }
     }
 
-    drawHouse(ctx, px, py, level, isOwn) {
+    // Дом игрока на карте города (отдельно от drawHouse(ctx) — отрисовки комнаты)
+    drawCityHouse(ctx, px, py, level, isOwn, name) {
       const w = 64;
       const x = px;
       const y = py;
@@ -1919,6 +1920,17 @@
         ctx.fillRect(x + w / 2 - tw / 2, y - 20, tw, 15);
         ctx.fillStyle = '#ffcc66';
         ctx.fillText(label, x + w / 2, y - 9);
+        ctx.textAlign = 'left';
+      } else {
+        // Подпись с именем хозяина над домом соседа
+        const label = String(name || 'Сосед').trim().slice(0, 12) || 'Сосед';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(label).width + 10;
+        ctx.fillStyle = 'rgba(11,17,30,.78)';
+        ctx.fillRect(x + w / 2 - tw / 2, y - 18, tw, 14);
+        ctx.fillStyle = '#bfe3ff';
+        ctx.fillText(label, x + w / 2, y - 7);
         ctx.textAlign = 'left';
       }
     }
