@@ -2,64 +2,75 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#151d2e" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1424" />
   <title>Пиксель-Город</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark">▦</span>
-        <span class="brand-name">ПИКСЕЛЬ<span>·</span>ГОРОД</span>
-      </div>
-      <div class="top-stats">
-        <div class="stat" title="Монеты"><span class="stat-icon coin">◆</span><span id="coins">0</span></div>
-        <div class="stat" title="Найдено секретов"><span class="stat-icon secret">✦</span><span id="secrets-count">0/12</span></div>
-        <div class="user-chip"><span id="avatar">Г</span><span id="user-name">Гость</span></div>
-      </div>
-    </header>
+  <div class="app" id="app">
+    <div class="stage" id="stage">
+      <canvas id="city"></canvas>
 
-    <main class="layout">
-      <section class="city-section">
-        <div class="city-frame">
-          <canvas id="city" width="900" height="550"></canvas>
-          <div class="city-overlay" id="city-overlay"></div>
-          <div class="toast" id="toast"></div>
-          <div class="secret-modal" id="secret-modal">
-            <div class="secret-card">
-              <div class="secret-kicker">СЕКРЕТ НАЙДЕН ✦</div>
-              <div class="secret-text" id="secret-text"></div>
-              <div class="secret-reward">+30 монет</div>
-              <button class="btn primary" id="secret-close">Отлично</button>
-            </div>
+      <header class="hud">
+        <div class="hud-left">
+          <div class="brand">
+            <span class="brand-mark">▦</span>
+            <span class="brand-name">ПИКСЕЛЬ<span>·</span>ГОРОД</span>
+          </div>
+          <div class="chips">
+            <span class="chip" title="Монеты"><i class="coin">◆</i><b id="coins">0</b></span>
+            <span class="chip" title="Найдено секретов"><i class="secret">✦</i><b id="secrets-count">0/12</b></span>
+            <span class="chip chip-online" title="Игроков онлайн"><i class="dot"></i><b id="online-count">1</b><span class="chip-label">онлайн</span></span>
           </div>
         </div>
-        <div class="hint-bar">
-          <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> — идти</span>
-          <span><kbd>Клик</kbd> — идти к точке или копать секрет</span>
-          <span class="hint-right" id="coords">0, 0</span>
-        </div>
-      </section>
-
-      <aside class="panel">
-        <nav class="tabs" id="tabs">
-          <button class="tab active" data-tab="house">Дом</button>
-          <button class="tab" data-tab="pets">Питомцы</button>
-          <button class="tab" data-tab="secrets">Секреты</button>
-          <button class="tab" data-tab="feed">Лента</button>
+        <nav class="hud-tabs" id="tabs">
+          <button class="tab-btn" data-tab="house">🏠<span>Дом</span></button>
+          <button class="tab-btn" data-tab="pets">🐾<span>Питомцы</span></button>
+          <button class="tab-btn" data-tab="secrets">✦<span>Секреты</span></button>
+          <button class="tab-btn" data-tab="feed">📰<span>Лента</span></button>
+          <button class="icon-btn" id="fullscreen-btn" title="Во весь экран (F)">⛶</button>
         </nav>
-        <div class="tab-content" id="tab-content"></div>
-        <footer class="panel-footer">Город живёт, пока ты в нём бываешь ✦</footer>
-      </aside>
-    </main>
+      </header>
 
-    <div class="boot" id="boot">
-      <div class="boot-box">
-        <div class="boot-logo">▦</div>
-        <div class="boot-title">ПИКСЕЛЬ-ГОРОД</div>
-        <div class="boot-sub" id="boot-sub">Строим твой квартал...</div>
+      <div class="toast" id="toast"></div>
+
+      <div class="controls-hint" id="controls-hint">
+        <span><kbd>WASD</kbd> / <kbd>стрелки</kbd> — идти</span>
+        <span><kbd>Клик</kbd> — идти к точке или копать секрет</span>
+        <span><kbd>F</kbd> — во весь экран</span>
+      </div>
+
+      <div class="dpad" id="dpad">
+        <button class="dpad-btn up" data-dir="up">▲</button>
+        <button class="dpad-btn left" data-dir="left">◀</button>
+        <button class="dpad-btn down" data-dir="down">▼</button>
+        <button class="dpad-btn right" data-dir="right">▶</button>
+      </div>
+
+      <aside class="drawer" id="drawer" aria-hidden="true">
+        <div class="drawer-head">
+          <div class="drawer-title" id="drawer-title">Дом</div>
+          <button class="icon-btn" id="drawer-close" title="Закрыть">✕</button>
+        </div>
+        <div class="drawer-body" id="tab-content"></div>
+      </aside>
+
+      <div class="secret-modal" id="secret-modal">
+        <div class="secret-card">
+          <div class="secret-kicker">СЕКРЕТ НАЙДЕН ✦</div>
+          <div class="secret-text" id="secret-text"></div>
+          <div class="secret-reward" id="secret-reward">+30 монет</div>
+          <button class="btn primary" id="secret-close">Отлично</button>
+        </div>
+      </div>
+
+      <div class="boot" id="boot">
+        <div class="boot-box">
+          <div class="boot-logo">▦</div>
+          <div class="boot-title">ПИКСЕЛЬ-ГОРОД</div>
+          <div class="boot-sub" id="boot-sub">Строим твой квартал...</div>
+        </div>
       </div>
     </div>
   </div>
