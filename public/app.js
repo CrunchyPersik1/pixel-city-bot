@@ -8,7 +8,7 @@
     duck: '🐤', ram: '🐏', dino: '🦕', star: '⭐', bush: '🌿', sand: '🏜️', grin: '🍄', sunfox: '🦊',
     frog: '🐸', bubbles: '🫧', worm: '🐛', stump: '🪵', leaf: '🍃', spiky: '🌵', snapper: '🐊', ghost: '🕯️'
   };
-  const TAB_TITLES = { house: 'Мой дом', pets: 'Питомцы', secrets: 'Секреты', promo: 'Промокоды', feed: 'Лента города' };
+  const TAB_TITLES = { house: 'Мой дом', houses: 'Дома игроков', pets: 'Питомцы', secrets: 'Секреты', promo: 'Промокоды', feed: 'Лента города' };
   const HOUSE_TITLES = ['Деревянная избушка', 'Дом с трубой', 'Двухэтажный дом', 'Особняк с башенкой'];
   const ADMIN_STORE = 'pixel-admin-key';
 
@@ -34,11 +34,7 @@
   let shopCtx = null;
   let questTimer = null;
   let questEndsAt = 0;
-  let cityHintHtml = '';
-  const HOUSE_HINT_HTML = '<span><kbd>WASD</kbd> / <kbd>стрелки</kbd> — ходить по комнате</span>' +
-    '<span><kbd>Клик</kbd> — подойти к предмету или выйти</span>' +
-    '<span><kbd>E</kbd> — действие</span>' +
-    '<span><kbd>Esc</kbd> — выйти</span>';
+  let residentsSig = '';
 
   let adminKey = '';
   let adminData = null;
@@ -97,6 +93,14 @@
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours} ч назад`;
     return `${Math.floor(hours / 24)} дн назад`;
+  }
+
+  // Пиксельная картинка странного питомца (как в референсе) вместо эмодзи
+  function strangeSpriteImg(id, cls) {
+    const url = window.PixelGame && window.PixelGame.petSpriteUrl ? window.PixelGame.petSpriteUrl(id, 3) : '';
+    if (!url) return STRANGE_EMOJI[id] || '✨';
+    const spec = (city && city.strange && city.strange[id]) || {};
+    return `<img class="pet-sprite${cls ? ` ${cls}` : ''}" src="${url}" alt="${escapeHtml(spec.label || 'Питомец')}" draggable="false" />`;
   }
 
   function renderHUD() {
@@ -192,6 +196,7 @@
   function renderTab() {
     if (!activeTab) return;
     if (activeTab === 'house') renderHouse();
+    else if (activeTab === 'houses') renderHouses();
     else if (activeTab === 'pets') renderPets();
     else if (activeTab === 'secrets') renderSecrets();
     else if (activeTab === 'promo') renderPromo();
@@ -229,7 +234,7 @@
           🎯 Панель «Задание» слева показывает, в каком здании тебя ждёт следующая загадка. Нажми «Идти» — герой сам дойдёт до входа.<br>
           🚪 Нажми на любое здание на карте (или кнопку «Войти» рядом с ним) — ты попадёшь внутрь: в кафе, пекарню, школу, банк, зоомагазин и другие. Подойди к стойке и нажми <kbd>E</kbd>.<br>
           🔐 В каждом здании (школа, банк, кафе, библиотека…) в полу спрятан потайной люк. Он ведёт в тайник с головоломкой «Погаси огоньки»: чем сложнее заведение, тем больше поле (3×3 или 4×4). За решение — 🌈 радужная монета (раз в сутки для каждого здания).<br>
-          🏠 Свой дом и дома соседей — это отдельные комнаты: ищи монеты, улучшай дом, гладь питомцев в гостях.<br>
+          🏠 Свой дом и дома соседей — это отдельные комнаты: ищи монеты, улучшай дом, гладь питомцев в гостях. Все дома игроков собраны во вкладке «🏘 Дома» — жми «🏃 Идти», и герой сам дойдёт до двери и войдёт.<br>
           🔮 Радужные монеты тратятся в «Лавке чудес» между Маркетом и Библиотекой — там живут странные питомцы.<br>
           🐾 Обычные монеты тратятся на улучшение дома и питомцев в зоомагазине.<br>
           🎁 Промокоды вводятся во вкладке «Промо».<br>
@@ -253,6 +258,75 @@
     });
   }
 
+  // ---------- Дома игроков: список с кнопкой «Идти», чтобы не бегать по карте ----------
+  function houseListEntries() {
+    const plots = city.plots || [];
+    const owners = new Map();
+    for (const r of city.residents || []) {
+      const cur = owners.get(r.plot);
+      const isSelf = r.id === self.id;
+      const curSelf = cur && cur.id === self.id;
+      if (!cur || isSelf || (!curSelf && (r.level || 1) > (cur.level || 1))) owners.set(r.plot, r);
+    }
+    if (self.plot !== undefined && !owners.has(self.plot)) {
+      owners.set(self.plot, { id: self.id, name: self.name, plot: self.plot, level: self.houseLevel, pets: [] });
+    }
+    const list = [];
+    for (const [plot, r] of owners) {
+      if (!plots[plot]) continue;
+      list.push({ plot, id: r.id, name: r.name, level: Math.max(1, Math.min(4, r.level || 1)), pets: r.pets || [], own: r.id === self.id });
+    }
+    list.sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0) || b.level - a.level || String(a.name).localeCompare(String(b.name)));
+    return list;
+  }
+
+  function housePetsHtml(pets) {
+    return (pets || []).slice(0, 5).map((t) => {
+      if (PET_EMOJI[t]) return `<span class="house-pet-emoji">${PET_EMOJI[t]}</span>`;
+      if (city.strange && city.strange[t]) {
+        const url = window.PixelGame && window.PixelGame.petSpriteUrl ? window.PixelGame.petSpriteUrl(t, 2) : '';
+        if (url) return `<img class="house-pet-sprite" src="${url}" alt="" title="${escapeHtml(city.strange[t].label)}" draggable="false" />`;
+      }
+      return '';
+    }).join('');
+  }
+
+  function renderHouses() {
+    const list = houseListEntries();
+    const others = list.filter((h) => !h.own).length;
+    const rows = list.map((h) => {
+      const emoji = ['🛖', '🏠', '🏡', '🏰'][h.level - 1] || '🏠';
+      const pets = housePetsHtml(h.pets);
+      return `<div class="house-row${h.own ? ' own' : ''}" data-house-plot="${h.plot}">
+        <div class="house-row-icon">${emoji}</div>
+        <div class="house-row-info">
+          <b>${h.own ? 'Мой дом' : escapeHtml(h.name)}</b>
+          <span>${HOUSE_TITLES[h.level - 1] || 'Дом'} · ${h.level} ур.${pets ? ` · <span class="house-row-pets">${pets}</span>` : ''}</span>
+        </div>
+        <button class="btn${h.own ? '' : ' primary'}" data-walk-house="${h.plot}">🏃 Идти</button>
+      </div>`;
+    }).join('');
+    $('tab-content').innerHTML = `
+      <div class="muted" style="margin-bottom:12px">Все дома жителей города. Нажми «🏃 Идти» — герой сам дойдёт до двери и войдёт: в своём доме можно искать монеты и улучшать его, в гостях — гладить питомцев.</div>
+      <div class="section-title">Дома игроков · ${list.length}</div>
+      <div class="house-list">${rows || '<div class="muted">Пока домов нет.</div>'}</div>
+      ${others === 0 ? '<div class="muted" style="margin-top:12px">Других игроков пока нет — позови друзей, и их дома появятся здесь.</div>' : ''}`;
+    $('tab-content').querySelectorAll('[data-walk-house]').forEach((btn) => {
+      btn.addEventListener('click', () => goToHouse(Number(btn.dataset.walkHouse)));
+    });
+  }
+
+  function goToHouse(plot) {
+    if (!game || anyModalOpen()) return;
+    closeDrawer();
+    if (game.scene !== 'city') exitScene();
+    const ok = game.walkToHouse(plot);
+    if (!ok) return;
+    haptic('success');
+    const h = houseListEntries().find((x) => x.plot === plot);
+    toast(h && h.own ? 'Иду к своему дому...' : `Иду в гости: ${h ? h.name : 'сосед'}`);
+  }
+
   function renderShopItems() {
     return Object.entries(city.shop || {}).map(([type, spec]) => `
       <div class="shop-item">
@@ -269,7 +343,7 @@
       const has = owned.has(id);
       const can = !has && rainbow >= spec.cost;
       return `<div class="shop-item strange" title="${escapeHtml(spec.desc || '')}">
-        <div class="shop-emoji">${STRANGE_EMOJI[id] || '✨'}</div>
+        <div class="shop-emoji strange-emoji">${strangeSpriteImg(id)}</div>
         <div class="shop-label">${escapeHtml(spec.label)}</div>
         <button class="btn rainbow-btn" data-buy-strange="${id}" ${can ? '' : 'disabled'}>${has ? 'Уже есть' : `${spec.cost} 🌈`}</button>
       </div>`;
@@ -333,7 +407,7 @@
     const strange = (self.strangePets || []).map((id) => {
       const spec = (city.strange || {})[id] || { label: id, desc: '' };
       return `<div class="pet-row strange">
-        <div class="pet-face">${STRANGE_EMOJI[id] || '✨'}</div>
+        <div class="pet-face">${strangeSpriteImg(id)}</div>
         <div class="pet-info">
           <div class="pet-name">${escapeHtml(spec.label)}</div>
           <div class="pet-type">${escapeHtml(spec.desc || 'Странный питомец')} · идёт за тобой</div>
@@ -618,8 +692,6 @@
     document.body.classList.toggle('in-secret', scene === 'secret');
     document.body.classList.toggle('in-building', scene === 'building');
     $('house-banner').hidden = !inRoom;
-    const hint = $('controls-hint');
-    if (hint) hint.innerHTML = inRoom ? HOUSE_HINT_HTML : cityHintHtml;
     if (inRoom) {
       if (scene === 'secret') {
         const pz = (currentHouse && currentHouse.puzzle) || {};
@@ -1068,7 +1140,7 @@
         const has = owned.has(id);
         const can = !has && (self.rainbow || 0) >= spec.cost;
         return `<div class="shop-row${has ? ' owned' : ''}">
-          <div class="shop-row-face">${STRANGE_EMOJI[id] || '✨'}</div>
+          <div class="shop-row-face">${strangeSpriteImg(id)}</div>
           <div class="shop-row-info">
             <b>${escapeHtml(spec.label)}</b>
             <span>${escapeHtml(spec.desc || '')}</span>
@@ -1414,8 +1486,13 @@
       onlineCount = data.online || 1;
       onlinePlayers = data.players || [];
       if (data.residents) {
+        const sig = data.residents.map((r) => `${r.id}:${r.plot}:${r.level}:${(r.pets || []).join(',')}`).join('|');
         city.residents = data.residents;
         game.setState(city, self);
+        if (sig !== residentsSig) {
+          residentsSig = sig;
+          if (activeTab === 'houses') renderHouses();
+        }
       }
       if (data.feed) {
         feed = data.feed;
@@ -1580,8 +1657,6 @@
     const body = initData ? { initData } : { devName: params.get('name') || 'Гость' };
 
     $('boot-sub').textContent = 'Строим твой квартал...';
-    const hintEl = $('controls-hint');
-    if (hintEl) cityHintHtml = hintEl.innerHTML;
     const auth = await api('/api/auth', { method: 'POST', body });
     token = auth.token;
     self = auth.self;
