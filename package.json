@@ -1,0 +1,18 @@
+{
+  "name": "pixel-city-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram bot + Mini App: pixel city, houses, pixel pets and hidden secrets",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.18.3",
+    "grammy": "^1.21.1"
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+data/
+_tmp/
+.env
+.playwright-cli/
+*.log
