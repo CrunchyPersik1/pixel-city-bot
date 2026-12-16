@@ -603,6 +603,14 @@
       this.facing = 'down';
       this.moving = false;
       this.walkPhase = 0;
+      this.scene = 'city';
+      this.house = null;
+      this.houseMap = null;
+      this.roomCanvas = null;
+      this.housePets = [];
+      this.housePrompt = null;
+      this.pendingInteract = null;
+      this.cityPos = null;
       this.trail = [];
       this.trailTimer = 0;
       this.petPos = [];
@@ -627,8 +635,12 @@
       this.dpr = Math.min(2, window.devicePixelRatio || 1);
       this.canvas.width = Math.round(this.viewW * this.dpr);
       this.canvas.height = Math.round(this.viewH * this.dpr);
-      this.zoom = clamp(this.viewW / 1000, 1.05, 2.4);
-      this.clampCamera(true);
+      if (this.scene === 'house') {
+        this.houseCamera();
+      } else {
+        this.zoom = clamp(this.viewW / 1000, 1.05, 2.4);
+        this.clampCamera(true);
+      }
     }
 
     bindInput() {
@@ -651,6 +663,7 @@
           this.pendingSecret = null;
           this.pendingBuilding = null;
           this.pendingHouse = null;
+          this.pendingInteract = null;
         }
       });
       document.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -662,7 +675,10 @@
         const rect = this.canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
-        this.handleClick(this.cam.x + sx / this.zoom, this.cam.y + sy / this.zoom);
+        const wx = this.cam.x + sx / this.zoom;
+        const wy = this.cam.y + sy / this.zoom;
+        if (this.scene === 'house') this.handleClickHouse(wx, wy);
+        else this.handleClick(wx, wy);
       });
     }
 
@@ -677,6 +693,7 @@
         this.pendingSecret = null;
         this.pendingBuilding = null;
         this.pendingHouse = null;
+        this.pendingInteract = null;
       }
     }
 
@@ -689,6 +706,7 @@
         this.pendingSecret = null;
         this.pendingBuilding = null;
         this.pendingHouse = null;
+        this.pendingInteract = null;
       }
     }
 
@@ -930,6 +948,10 @@
     update(dt) {
       if (!this.ready) return;
       this.anim += dt;
+      if (this.scene === 'house') {
+        this.updateHouse(dt);
+        return;
+      }
 
       const beforeX = this.pos.x;
       const beforeY = this.pos.y;
@@ -1160,6 +1182,10 @@
     draw() {
       const ctx = this.ctx;
       if (!ctx) return;
+      if (this.scene === 'house') {
+        this.drawHouse(ctx);
+        return;
+      }
       const z = this.zoom * this.dpr;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0d1424';
@@ -1391,53 +1417,675 @@
       ctx.fillText(text, cx, y - 4);
       ctx.textAlign = 'left';
     }
+
+    drawPetTag(ctx, cx, y, name) {
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      const text = String(name || '').slice(0, 12);
+      if (!text) { ctx.textAlign = 'left'; return; }
+      const width = ctx.measureText(text).width + 8;
+      ctx.fillStyle = 'rgba(11,17,30,.72)';
+      ctx.fillRect(cx - width / 2, y - 11, width, 12);
+      ctx.fillStyle = '#ffd9a0';
+      ctx.fillText(text, cx, y - 2);
+      ctx.textAlign = 'left';
+    }
+
+    // ---------- Сцена дома: у каждого дома своя карта-комната ----------
+    enterHouse(house) {
+      if (!house) return;
+      if (this.scene === 'city') this.cityPos = { x: this.pos.x, y: this.pos.y };
+      this.house = {
+        ...house,
+        pets: (house.pets || []).slice(),
+        petNames: (house.petNames || []).slice()
+      };
+      this.houseMap = buildHouseMap(this.house, this.city);
+      this.roomCanvas = renderHouseStatic(this.houseMap, this.house);
+      this.scene = 'house';
+      this.keys.clear();
+      this.dpad.x = 0;
+      this.dpad.y = 0;
+      this.path = null;
+      this.autoTarget = null;
+      this.pendingSecret = null;
+      this.pendingBuilding = null;
+      this.pendingHouse = null;
+      this.pendingInteract = null;
+      this.housePrompt = null;
+      this.nearEntranceKey = null;
+      const m = this.houseMap;
+      this.pos.x = m.spawn.x;
+      this.pos.y = m.spawn.y;
+      this.facing = 'up';
+      this.moving = false;
+      this.walkPhase = 0;
+      this.housePets = (this.house.pets || []).slice(0, 5).map((type, i) => this.spawnHousePet(type, i));
+      this.houseCamera();
+      this.cb.onSceneChange?.('house');
+      this.cb.onHousePrompt?.(null);
+    }
+
+    exitHouse() {
+      if (this.scene !== 'house') return;
+      this.scene = 'city';
+      this.house = null;
+      this.houseMap = null;
+      this.roomCanvas = null;
+      this.housePets = [];
+      this.housePrompt = null;
+      this.pendingInteract = null;
+      this.path = null;
+      this.autoTarget = null;
+      this.keys.clear();
+      this.dpad.x = 0;
+      this.dpad.y = 0;
+      if (this.cityPos) {
+        this.pos.x = this.cityPos.x;
+        this.pos.y = this.cityPos.y;
+      }
+      this.zoom = clamp(this.viewW / 1000, 1.05, 2.4);
+      this.clampCamera(true);
+      this.nearEntranceKey = null;
+      this.cb.onHousePrompt?.(null);
+      this.cb.onSceneChange?.('city');
+    }
+
+    houseCamera() {
+      const m = this.houseMap;
+      if (!m) return;
+      const compact = this.viewW <= 900;
+      const topPad = compact ? 150 : 122;
+      const bottomPad = compact ? 190 : 86;
+      const availW = this.viewW;
+      const availH = Math.max(160, this.viewH - topPad - bottomPad);
+      if (compact) {
+        // на телефоне комната крупнее экрана: камера следует за игроком
+        this.zoom = clamp(Math.min(availW / (m.W * 0.62), availH / m.H), 1.0, 1.7);
+      } else {
+        // на компьютере комната целиком помещается на экране
+        this.zoom = clamp(Math.min(availW / m.W, availH / m.H), 0.62, 3.2);
+      }
+      const vw = this.viewW / this.zoom;
+      const vh = this.viewH / this.zoom;
+      const padT = topPad / this.zoom;
+      const padB = bottomPad / this.zoom;
+      const regionH = Math.max(40, vh - padT - padB);
+      if (vw >= m.W) this.cam.x = (m.W - vw) / 2;
+      else this.cam.x = clamp(this.pos.x - vw / 2, 0, m.W - vw);
+      if (m.H <= regionH) {
+        const regionCenterY = padT + regionH / 2;
+        this.cam.y = m.H / 2 - regionCenterY;
+      } else {
+        this.cam.y = clamp(this.pos.y - padT - regionH / 2, -padT, m.H - regionH - padT);
+      }
+    }
+
+    get houseGrid() {
+      const m = this.houseMap;
+      if (!m) return { x: 0, y: 0 };
+      return {
+        x: clamp(Math.floor(this.pos.x / TILE), 0, m.C - 1),
+        y: clamp(Math.floor(this.pos.y / TILE), 0, m.R - 1)
+      };
+    }
+
+    canWalkHouse(px, py, rw, rh) {
+      const m = this.houseMap;
+      if (!m) return false;
+      const hw = rw === undefined ? 7 : rw;
+      const hh = rh === undefined ? 5 : rh;
+      if (px < hw || py < hh || px > m.W - hw || py > m.H - hh) return false;
+      const pts = [[px - hw, py - hh], [px + hw, py - hh], [px - hw, py + hh], [px + hw, py + hh]];
+      for (const [qx, qy] of pts) {
+        const tx = Math.floor(qx / TILE);
+        const ty = Math.floor(qy / TILE);
+        if (m.solid.has(`${tx},${ty}`)) return false;
+      }
+      return true;
+    }
+
+    tryMoveHouse(dx, dy) {
+      let moved = false;
+      if (dx !== 0) {
+        const nx = this.pos.x + dx;
+        if (this.canWalkHouse(nx, this.pos.y)) { this.pos.x = nx; moved = true; }
+      }
+      if (dy !== 0) {
+        const ny = this.pos.y + dy;
+        if (this.canWalkHouse(this.pos.x, ny)) { this.pos.y = ny; moved = true; }
+      }
+      return moved;
+    }
+
+    findHousePath(sx, sy, gx, gy) {
+      const m = this.houseMap;
+      if (!m) return null;
+      if (sx === gx && sy === gy) return [];
+      const total = m.C * m.R;
+      const prev = new Int32Array(total).fill(-1);
+      const seen = new Uint8Array(total);
+      const start = sy * m.C + sx;
+      const goal = gy * m.C + gx;
+      const queue = [start];
+      seen[start] = 1;
+      let head = 0;
+      let found = false;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (head < queue.length) {
+        const cur = queue[head++];
+        if (cur === goal) { found = true; break; }
+        const cx = cur % m.C;
+        const cy = (cur - cx) / m.C;
+        for (const [dx, dy] of dirs) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 1 || nx > m.C - 2 || ny < 2 || ny > m.R - 1) continue;
+          const nk = ny * m.C + nx;
+          if (seen[nk]) continue;
+          if (nk !== goal && m.solid.has(`${nx},${ny}`)) continue;
+          seen[nk] = 1;
+          prev[nk] = cur;
+          queue.push(nk);
+        }
+      }
+      if (!found) return null;
+      const points = [];
+      let cur = goal;
+      while (cur !== start && cur !== -1) {
+        const cx = cur % m.C;
+        const cy = (cur - cx) / m.C;
+        points.push({ x: (cx + 0.5) * TILE, y: (cy + 0.5) * TILE });
+        cur = prev[cur];
+      }
+      points.reverse();
+      return points;
+    }
+
+    houseDistToObj(obj) {
+      const m = this.houseMap;
+      if (!m || !obj) return Infinity;
+      const x0 = obj.tx * TILE;
+      const y0 = obj.ty * TILE;
+      const x1 = x0 + obj.tw * TILE;
+      const y1 = y0 + obj.th * TILE;
+      const dx = Math.max(x0 - this.pos.x, 0, this.pos.x - x1);
+      const dy = Math.max(y0 - this.pos.y, 0, this.pos.y - y1);
+      return Math.hypot(dx, dy);
+    }
+
+    walkToHouseInteract(kind, obj) {
+      const m = this.houseMap;
+      if (!m) return;
+      const g = this.houseGrid;
+      if (kind === 'exit') {
+        const path = this.findHousePath(g.x, g.y, m.doorX, m.R - 1);
+        this.path = path && path.length ? path : null;
+        this.autoTarget = path && path.length ? null : { x: m.door.x, y: m.door.y + 10 };
+        this.pendingInteract = 'exit';
+        return;
+      }
+      if (!obj) return;
+      const candidates = [];
+      for (let x = obj.tx; x < obj.tx + obj.tw; x++) {
+        candidates.push([x, obj.ty - 1], [x, obj.ty + obj.th]);
+      }
+      for (let y = obj.ty; y < obj.ty + obj.th; y++) {
+        candidates.push([obj.tx - 1, y], [obj.tx + obj.tw, y]);
+      }
+      let best = null;
+      for (const [cx, cy] of candidates) {
+        if (cx < 1 || cx > m.C - 2 || cy < 2 || cy > m.R - 2) continue;
+        if (m.solid.has(`${cx},${cy}`)) continue;
+        const path = this.findHousePath(g.x, g.y, cx, cy);
+        if (path && (!best || path.length < best.length)) best = path;
+      }
+      if (best) {
+        this.path = best.length ? best : null;
+        this.autoTarget = null;
+      } else {
+        this.path = null;
+        this.autoTarget = { x: (obj.tx + obj.tw / 2) * TILE, y: (obj.ty + obj.th) * TILE + 12 };
+      }
+      this.pendingInteract = kind;
+    }
+
+    handleClickHouse(wx, wy) {
+      const m = this.houseMap;
+      if (!m || !this.inputEnabled) return;
+      const h = this.house;
+      const tx = Math.floor(wx / TILE);
+      const ty = Math.floor(wy / TILE);
+      const hit = (obj, pad) => {
+        if (!obj) return false;
+        const p = pad || 0;
+        const x0 = obj.tx * TILE - p;
+        const y0 = obj.ty * TILE - p;
+        const x1 = (obj.tx + obj.tw) * TILE + p;
+        const y1 = (obj.ty + obj.th) * TILE + p;
+        return wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1;
+      };
+
+      // дверь
+      if ((tx === m.doorX && ty === m.R - 1) || (ty === m.R - 2 && Math.abs(wx - m.door.x) <= 18)) {
+        this.walkToHouseInteract('exit');
+        return;
+      }
+      // свой дом: стол с чертежами → улучшение
+      if (h.isOwn && hit(m.upgradeObj, 6)) {
+        this.walkToHouseInteract('upgrade', m.upgradeObj);
+        return;
+      }
+      // свой дом: место поиска монет
+      if (h.isOwn && hit(m.searchObj, 6)) {
+        this.walkToHouseInteract('search', m.searchObj);
+        return;
+      }
+      // в гостях: питомцы
+      if (!h.isOwn) {
+        let petHit = null;
+        for (const p of this.housePets) {
+          if (Math.hypot(wx - p.x, wy - (p.y - 8)) <= 22) { petHit = p; break; }
+        }
+        if (petHit) {
+          this.pendingInteract = 'pets';
+          this.path = null;
+          this.autoTarget = { x: petHit.x, y: petHit.y };
+          return;
+        }
+        const visitObjs = [m.table, m.searchObj].filter(Boolean);
+        for (const vo of visitObjs) {
+          if (hit(vo, 6)) {
+            this.walkToHouseInteract('pets', vo);
+            return;
+          }
+        }
+      }
+
+      // клик по полу — идём в клетку (или ближайшую свободную рядом)
+      const g = this.houseGrid;
+      const ok = (x, y) => x >= 1 && x <= m.C - 2 && y >= 2 && y <= m.R - 1 && !m.solid.has(`${x},${y}`);
+      let gx = tx;
+      let gy = ty;
+      if (!ok(gx, gy)) {
+        let found = null;
+        for (let r = 1; r <= 3 && !found; r++) {
+          for (let dy = -r; dy <= r && !found; dy++) {
+            for (let dx = -r; dx <= r && !found; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+              if (ok(tx + dx, ty + dy)) found = { x: tx + dx, y: ty + dy };
+            }
+          }
+        }
+        if (!found) return;
+        gx = found.x;
+        gy = found.y;
+      }
+      this.pendingInteract = null;
+      this.autoTarget = null;
+      const path = this.findHousePath(g.x, g.y, gx, gy);
+      this.path = path && path.length ? path : null;
+      if (!this.path) this.autoTarget = { x: (gx + 0.5) * TILE, y: (gy + 0.5) * TILE };
+    }
+
+    spawnHousePet(type, i) {
+      const m = this.houseMap;
+      const t = this.randomHouseTile();
+      return {
+        type,
+        name: (this.house && this.house.petNames && this.house.petNames[i]) || '',
+        x: t ? (t.x + 0.5) * TILE : m.spawn.x - 24,
+        y: t ? (t.y + 0.5) * TILE + 2 : m.spawn.y - 24,
+        tx: null,
+        ty: null,
+        wait: 0.6 + i * 0.9,
+        phase: i,
+        facing: 'down',
+        moving: false,
+        walkPhase: i * 0.37
+      };
+    }
+
+    randomHouseTile() {
+      const m = this.houseMap;
+      if (!m) return null;
+      for (let i = 0; i < 30; i++) {
+        const x = 1 + Math.floor(Math.random() * (m.C - 2));
+        const y = 2 + Math.floor(Math.random() * (m.R - 3));
+        if (!m.solid.has(`${x},${y}`)) return { x, y };
+      }
+      return null;
+    }
+
+    updateHousePets(dt) {
+      for (const p of this.housePets) {
+        p.wait -= dt;
+        if (p.wait > 0) { p.moving = false; continue; }
+        if (p.tx === null || p.ty === null) {
+          const t = this.randomHouseTile();
+          if (t) {
+            p.tx = (t.x + 0.5) * TILE;
+            p.ty = (t.y + 0.5) * TILE + 2;
+          }
+          p.wait = 0.3;
+          continue;
+        }
+        const dx = p.tx - p.x;
+        const dy = p.ty - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 4) {
+          p.tx = null;
+          p.ty = null;
+          p.moving = false;
+          p.wait = 1.4 + Math.random() * 2.4;
+          continue;
+        }
+        const step = Math.min(dist, 36 * dt);
+        const nx = p.x + (dx / dist) * step;
+        const ny = p.y + (dy / dist) * step;
+        if (this.canWalkHouse(nx, ny, 5, 4)) {
+          p.x = nx;
+          p.y = ny;
+          p.moving = true;
+          p.walkPhase += dt;
+          if (Math.abs(dx) > Math.abs(dy) * 1.1) p.facing = dx > 0 ? 'right' : 'left';
+          else p.facing = dy > 0 ? 'down' : 'up';
+        } else {
+          p.tx = null;
+          p.ty = null;
+          p.wait = 0.5;
+        }
+      }
+    }
+
+    computeHousePrompt() {
+      const m = this.houseMap;
+      const h = this.house;
+      if (!m || !h) return null;
+      const opts = [];
+      const doorD = Math.hypot(this.pos.x - m.door.x, this.pos.y - (m.door.y - 6));
+      if (doorD <= 54) opts.push({ d: doorD + 14, prompt: { kind: 'exit', key: 'exit', label: '🚪 Выйти на улицу' } });
+      if (h.isOwn) {
+        if (m.searchObj) {
+          const d = this.houseDistToObj(m.searchObj);
+          if (d <= 44) {
+            opts.push({
+              d,
+              prompt: { kind: 'search', key: 'search', label: (h.action && h.action.label) || '🔍 Поискать монеты' }
+            });
+          }
+        }
+        if (m.upgradeObj) {
+          const d = this.houseDistToObj(m.upgradeObj);
+          if (d <= 44) {
+            const costs = (this.city && this.city.houseCosts) || [0, 60, 120, 180];
+            const cost = costs[m.level] || 180;
+            const affordable = ((this.self && this.self.coins) || 0) >= cost;
+            opts.push({
+              d,
+              prompt: {
+                kind: 'upgrade',
+                key: `upgrade:${cost}:${affordable ? 1 : 0}`,
+                label: `⬆ Улучшить дом за ${cost} ◆`,
+                sub: affordable ? '' : '· мало монет',
+                cost,
+                affordable
+              }
+            });
+          }
+        }
+      } else {
+        const label = (h.action && h.action.label) || '🐾 Погладить питомцев';
+        // в гостях можно погладить питомца рядом или осмотреться у стола/дивана
+        for (const p of this.housePets) {
+          const d = Math.hypot(this.pos.x - p.x, this.pos.y - (p.y - 4));
+          if (d <= 50) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
+        }
+        for (const obj of [m.table, m.searchObj]) {
+          if (!obj) continue;
+          const d = this.houseDistToObj(obj);
+          if (d <= 44) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
+        }
+      }
+      if (!opts.length) return null;
+      opts.sort((a, b) => a.d - b.d);
+      return opts[0].prompt;
+    }
+
+    updateHouse(dt) {
+      const m = this.houseMap;
+      if (!m) return;
+      const beforeX = this.pos.x;
+      const beforeY = this.pos.y;
+      const SPEED_H = 165;
+
+      if (this.inputEnabled) {
+        let dx = 0;
+        let dy = 0;
+        for (const code of this.keys) {
+          const dir = this.directions[code];
+          if (dir) { dx += dir[0]; dy += dir[1]; }
+        }
+        dx += this.dpad.x;
+        dy += this.dpad.y;
+
+        if (dx || dy) {
+          this.path = null;
+          this.autoTarget = null;
+          this.pendingInteract = null;
+          this.updateFacing(dx, dy);
+          const len = Math.hypot(dx, dy) || 1;
+          this.tryMoveHouse(dx / len * SPEED_H * dt, dy / len * SPEED_H * dt);
+        } else if (this.path && this.path.length) {
+          const pt = this.path[0];
+          const ddx = pt.x - this.pos.x;
+          const ddy = pt.y - this.pos.y;
+          const dist = Math.hypot(ddx, ddy);
+          if (dist < 5) {
+            this.path.shift();
+            if (!this.path.length) this.path = null;
+          } else {
+            this.updateFacing(ddx, ddy);
+            const step = Math.min(dist, SPEED_H * dt);
+            const moved = this.tryMoveHouse(ddx / dist * step, ddy / dist * step);
+            if (!moved) {
+              const mx = this.tryMoveHouse(ddx / dist * step, 0);
+              const my = this.tryMoveHouse(0, ddy / dist * step);
+              if (!mx && !my) {
+                this.path = null;
+                this.pendingInteract = null;
+              }
+            }
+          }
+        } else if (this.autoTarget) {
+          const ddx = this.autoTarget.x - this.pos.x;
+          const ddy = this.autoTarget.y - this.pos.y;
+          const dist = Math.hypot(ddx, ddy);
+          if (dist < 5) {
+            this.autoTarget = null;
+          } else {
+            this.updateFacing(ddx, ddy);
+            const step = Math.min(dist, SPEED_H * dt);
+            const moved = this.tryMoveHouse(ddx / dist * step, ddy / dist * step);
+            if (!moved) {
+              this.autoTarget = null;
+              this.pendingInteract = null;
+            }
+          }
+        }
+      }
+
+      this.moving = Math.hypot(this.pos.x - beforeX, this.pos.y - beforeY) > 0.3;
+      if (this.moving) this.walkPhase += dt;
+      this.houseCamera();
+
+      this.updateHousePets(dt);
+
+      const g = this.houseGrid;
+
+      // шагнул в дверной проём — выходим на улицу
+      if (g.y === m.R - 1 && g.x === m.doorX) {
+        this.cb.onHouseInteract?.('exit');
+        return;
+      }
+
+      // автодействие после клика по предмету
+      if (this.pendingInteract) {
+        const kind = this.pendingInteract;
+        let reached = false;
+        if (kind === 'search') reached = this.houseDistToObj(m.searchObj) <= 40;
+        else if (kind === 'upgrade') reached = this.houseDistToObj(m.upgradeObj) <= 40;
+        else if (kind === 'pets') {
+          const objs = [m.table, m.searchObj].filter(Boolean);
+          reached = this.housePets.some((p) => Math.hypot(this.pos.x - p.x, this.pos.y - (p.y - 4)) <= 50)
+            || (objs.length ? objs.some((o) => this.houseDistToObj(o) <= 40) : true);
+        }
+        if (reached) {
+          this.pendingInteract = null;
+          this.path = null;
+          this.autoTarget = null;
+          this.cb.onHouseInteract?.(kind);
+          if (this.scene !== 'house') return;
+        } else if (!this.path && !this.autoTarget) {
+          // цель ушла (например, питомец убежал) — сбрасываем автодействие
+          this.pendingInteract = null;
+        }
+      }
+
+      const prompt = this.computeHousePrompt();
+      const key = prompt ? prompt.key : null;
+      if (key !== (this.housePrompt && this.housePrompt.key)) {
+        this.housePrompt = prompt;
+        this.cb.onHousePrompt?.(prompt);
+      }
+    }
+
+    drawHouse(ctx) {
+      const m = this.houseMap;
+      if (!m || !this.roomCanvas) return;
+      const z = this.zoom * this.dpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#080d18';
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+      // звёздочки на фоне вокруг комнаты
+      const bw = this.viewW / this.zoom;
+      const bh = this.viewH / this.zoom;
+      ctx.fillStyle = 'rgba(126,200,255,.10)';
+      const step = 48;
+      for (let sy = Math.floor(this.cam.y / step) * step; sy < this.cam.y + bh + step; sy += step) {
+        for (let sx = Math.floor(this.cam.x / step) * step; sx < this.cam.x + bw + step; sx += step) {
+          const n = hash(Math.round(sx / step), Math.round(sy / step));
+          if (n % 3 === 0) ctx.fillRect(sx + (n % 30), sy + ((n >> 4) % 30), 2, 2);
+        }
+      }
+
+      ctx.setTransform(z, 0, 0, z, -this.cam.x * z, -this.cam.y * z);
+      ctx.imageSmoothingEnabled = false;
+      // тень под комнатой
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(-10, 10, m.W + 20, m.H + 6);
+      ctx.drawImage(this.roomCanvas, 0, 0);
+
+      const t = this.anim;
+
+      // окна (облака плывут)
+      for (const w of m.windows) drawHouseWindow(ctx, w.x, w.y, w.w, w.h, m.th, t, m.level, m.accent);
+
+      // люстра
+      if (m.chandelier) drawRoomChandelier(ctx, m.chandelier.x, 0, t);
+
+      // огонь в печи/камине
+      if (m.fire) {
+        drawRoomFire(ctx, m.fire.x, m.fire.y, t);
+        ctx.save();
+        ctx.globalAlpha = 0.1 + 0.04 * Math.sin(t * 6);
+        ctx.fillStyle = '#ffb347';
+        if (m.fire.kind === 'stove') ctx.fillRect(m.fire.x - 46, m.fire.y - 34, 92, 66);
+        else ctx.fillRect(m.fire.x - 62, m.fire.y - 52, 124, 80);
+        ctx.restore();
+      }
+
+      // искры над интерактивными предметами
+      const h = this.house;
+      if (h) {
+        if (h.isOwn && m.searchObj) {
+          const cx = (m.searchObj.tx + m.searchObj.tw / 2) * TILE;
+          const cy = m.searchObj.ty * TILE - 2;
+          drawHouseSparkle(ctx, cx - 16, cy + 4, t, 0, '#ffe08a');
+          drawHouseSparkle(ctx, cx + 14, cy - 2, t, 1.7, '#ffd166');
+        }
+        if (h.isOwn && m.upgradeObj) {
+          const cx = (m.upgradeObj.tx + 0.5) * TILE;
+          const cy = m.upgradeObj.ty * TILE - 4;
+          drawHouseSparkle(ctx, cx, cy, t, 0.6, '#7ec8ff');
+          drawHouseSparkle(ctx, cx + 12, cy + 8, t, 2.2, '#c9e8ff');
+        }
+        if (!h.isOwn) {
+          for (const p of this.housePets) drawHouseSparkle(ctx, p.x + 8, p.y - 30, t, p.phase * 1.3, '#ff92b3');
+        }
+      }
+      // огонёк у двери
+      drawHouseSparkle(ctx, m.door.x, (m.R - 1) * TILE - 12, t, 0.9, '#7ec8ff');
+
+      // питомцы и игрок — сортировка по y
+      const actors = [];
+      for (const p of this.housePets) actors.push({ y: p.y, kind: 'pet', p });
+      actors.push({ y: this.pos.y, kind: 'self' });
+      actors.sort((a, b) => a.y - b.y);
+      for (const a of actors) {
+        if (a.kind === 'pet') {
+          this.drawPet(ctx, a.p.type, a.p.x, a.p.y, a.p.phase);
+          if (a.p.name) this.drawPetTag(ctx, a.p.x, a.p.y - 16, a.p.name);
+        } else {
+          const shirt = SHIRTS[hashStr(this.self.id) % SHIRTS.length];
+          this.drawCharacter(ctx, this.pos.x, this.pos.y, shirt, this.facing, this.moving, this.walkPhase);
+        }
+      }
+    }
   }
 
-  // ---------- Пиксельная комната дома игрока (для модалки интерьера) ----------
-  const HOUSE_THEMES = {
+  // ---------- Дома игроков: у каждого участка своя карта-комната ----------
+  const ROOM_THEMES = {
     1: {
       wall: '#8a5a3a', wallDark: '#6f452b', wallLight: '#9c6a47',
-      floor: '#7a4f33', floorLine: '#643f28', trim: '#5a3b28',
-      rugA: '#b5462f', rugB: '#e3b25c', blanket: '#b5462f', blanket2: '#e3b25c', bed: '#6b4a30'
+      floor: '#7a4f33', floorLine: '#643f28', floorAlt: '#82563a', trim: '#5a3b28',
+      rugBase: '#b5462f', rugAccent: '#e3b25c', rugEdge: '#7a2f22',
+      blanket2: '#e3b25c', wood: '#6b4a30', woodDark: '#4f3420', woodLight: '#8a6444',
+      accents: ['#3fa0a8', '#7f6bd6', '#e08a3a', '#7ee29a']
     },
     2: {
       wall: '#dcb98a', wallDark: '#c49f70', wallLight: '#ecd0a6',
-      floor: '#a06b42', floorLine: '#855634', trim: '#6b4a30',
-      rugA: '#3fa0a8', rugB: '#e9fffb', blanket: '#3fa0a8', blanket2: '#e9fffb', bed: '#7a563a'
+      floor: '#a06b42', floorLine: '#855634', floorAlt: '#aa7449', trim: '#6b4a30',
+      rugBase: '#3fa0a8', rugAccent: '#e9fffb', rugEdge: '#2a7078',
+      blanket2: '#e9fffb', wood: '#7a563a', woodDark: '#5a3c26', woodLight: '#9a7048',
+      accents: ['#b5462f', '#5a8fd6', '#e0a13a', '#7f6bd6']
     },
     3: {
       wall: '#e8d6b4', wallDark: '#d0bb95', wallLight: '#f5e8cd',
-      floor: '#b07a4a', floorLine: '#97653a', trim: '#7a5a3f',
-      rugA: '#7f6bd6', rugB: '#f3ecff', blanket: '#4a7fd6', blanket2: '#bcdcff', bed: '#8a6444'
+      floor: '#b07a4a', floorLine: '#97653a', floorAlt: '#ba8452', trim: '#7a5a3f',
+      rugBase: '#7f6bd6', rugAccent: '#f3ecff', rugEdge: '#55449a',
+      blanket2: '#bcdcff', wood: '#8a6444', woodDark: '#654628', woodLight: '#a87b55',
+      accents: ['#3fa0a8', '#c9556a', '#d99a3a', '#4a8fd6']
     },
     4: {
       wall: '#5e4a7a', wallDark: '#4a3963', wallLight: '#705a92',
-      floor: '#6b4a3a', floorLine: '#573a2e', trim: '#ffcc66',
-      rugA: '#a8324a', rugB: '#ffd166', blanket: '#8a3a5a', blanket2: '#ffd166', bed: '#c9a24a'
+      floor: '#6b4a3a', floorLine: '#573a2e', floorAlt: '#755241', trim: '#ffcc66',
+      rugBase: '#a8324a', rugAccent: '#ffd166', rugEdge: '#ffcc66',
+      blanket2: '#ffd166', wood: '#6b4a30', woodDark: '#4a3020', woodLight: '#8a6444',
+      accents: ['#3f6fd6', '#2f9a7a', '#c97a2a', '#8a5ad6']
     }
   };
 
-  function drawRoomWindow(ctx, x, y, w, h, th, t, level) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x - 3, y - 3, w + 6, h + 6, th.trim);
-    r(x, y, w, h, '#5aa7e0');
-    r(x, y, w, 12, '#7ec8ff');
-    const cloud = ((Math.floor(t * 2) % (w - 8)) + (w - 8)) % (w - 8);
-    r(x + cloud, y + 12, 12, 3, 'rgba(255,255,255,.85)');
-    r(x + ((cloud + 18) % (w - 12)), y + 18, 9, 3, 'rgba(255,255,255,.7)');
-    r(x + 32, y + 5, 6, 6, '#ffe08a');
-    r(x, y + h - 10, w, 10, '#3f6f55');
-    r(x + 7, y + h - 14, 10, 6, '#2f5a45');
-    r(x + 26, y + h - 17, 13, 9, '#356350');
-    r(x + Math.floor(w / 2) - 1, y, 2, h, th.trim);
-    r(x, y + Math.floor(h / 2) - 1, w, 2, th.trim);
-    r(x - 5, y + h + 3, w + 10, 4, th.trim);
-    r(x - 5, y + h + 3, w + 10, 1, 'rgba(255,255,255,.25)');
-    if (level >= 2) {
-      r(x + 6, y + h - 2, 8, 5, '#c96a4a');
-      r(x + 8, y + h - 8, 2, 6, '#3f8f52');
-      r(x + 6, y + h - 10, 5, 4, level >= 4 ? '#ff92b3' : '#ffcc66');
-    }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
   function drawRoomFire(ctx, cx, baseY, t) {
@@ -1457,154 +2105,6 @@
     sh.forEach(([dx, dy, w, h]) => ctx.fillRect(cx + dx + 2, baseY + dy + 3, Math.max(2, w - 4), Math.max(2, h - 3)));
     ctx.fillStyle = '#ffe08a';
     ctx.fillRect(cx - 2, baseY - 8, 4, 5);
-  }
-
-  function drawRoomStove(ctx, x, y, t) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x + 14, y - 18, 12, 26, '#9aa3b5');
-    r(x + 12, y - 20, 16, 4, '#7d8699');
-    r(x, y + 8, 40, 48, '#c9cfdb');
-    r(x, y + 8, 40, 5, '#e6ebf3');
-    r(x + 30, y + 13, 10, 43, '#aab2c2');
-    r(x, y + 50, 40, 6, '#7d8699');
-    r(x + 6, y + 16, 24, 26, '#241a1e');
-    drawRoomFire(ctx, x + 18, y + 40, t);
-    r(x + 32, y + 24, 4, 4, '#ffcc66');
-    ctx.save();
-    ctx.globalAlpha = 0.10 + 0.04 * Math.sin(t * 6);
-    ctx.fillStyle = '#ffb347';
-    ctx.fillRect(x - 16, y + 12, 72, 56);
-    ctx.restore();
-  }
-
-  function drawRoomFireplace(ctx, x, y, th, t, level) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    const w = 50;
-    const h = 70;
-    r(x + 12, y - 14, 26, 18, '#7a4a3a');
-    r(x + 12, y - 14, 26, 3, '#8f5a46');
-    r(x, y, w, h, '#8a4a3a');
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 5; col++) {
-        const bx = x + col * 12 - (row % 2) * 6;
-        const by = y + 8 + row * 8;
-        ctx.fillStyle = (row + col) % 2 ? '#8a4a3a' : '#7c4033';
-        ctx.fillRect(Math.max(x, bx), by, Math.min(11, x + w - Math.max(x, bx)), 7);
-      }
-    }
-    r(x - 4, y, w + 8, 6, '#5a3b28');
-    r(x - 4, y, w + 8, 2, '#7a563a');
-    r(x + 12, y + 28, 26, 38, '#241a1e');
-    r(x + 12, y + 28, 26, 3, '#3a2a2e');
-    drawRoomFire(ctx, x + 25, y + 66, t);
-    if (level >= 3) {
-      r(x + 6, y - 12, 10, 12, '#5a3b28');
-      r(x + 8, y - 10, 6, 6, '#f3ead8');
-    }
-    if (level >= 4) {
-      r(x + 34, y - 10, 8, 10, '#ffd166');
-      r(x + 36, y - 16, 4, 6, '#7ee29a');
-    }
-    ctx.save();
-    ctx.globalAlpha = 0.12 + 0.05 * Math.sin(t * 7);
-    ctx.fillStyle = '#ff9f43';
-    ctx.fillRect(x - 20, y + 12, w + 40, h - 8);
-    ctx.restore();
-  }
-
-  function drawRoomStairs(ctx, x, yBase, th) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    const steps = 7;
-    for (let i = 0; i < steps; i++) {
-      const sx = x + i * 4;
-      const sy = yBase - (i + 1) * 8;
-      const w = 36 - i * 4;
-      r(sx, sy, w, 8, i % 2 ? '#8a6444' : '#7a563a');
-      r(sx, sy, w, 2, '#a87b55');
-      r(sx, sy + 6, w, 2, 'rgba(0,0,0,.22)');
-    }
-    for (let i = 0; i < steps; i++) {
-      const px = x + i * 4 + 2;
-      const py = yBase - (i + 1) * 8 - 12;
-      r(px, py, 2, 12, th.trim);
-      r(px, py, 6, 2, th.trim);
-    }
-  }
-
-  function drawRoomBed(ctx, x, y, th, level) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    const w = level >= 3 ? 76 : 66;
-    const headH = level >= 4 ? 34 : level === 3 ? 28 : level === 2 ? 22 : 16;
-    r(x + 4, y + 40, w - 2, 5, 'rgba(0,0,0,.25)');
-    r(x, y + 12 - headH, 8, headH + 8, th.bed);
-    r(x + 1, y + 13 - headH, 6, 2, 'rgba(255,255,255,.18)');
-    if (level >= 4) {
-      r(x + w - 6, y + 6 - headH, 5, headH + 22, th.trim);
-      r(x, y + 4 - headH, w, 6, '#8a3a5a');
-      r(x, y + 10 - headH, w, 2, th.trim);
-    }
-    r(x + 4, y + 26, w - 8, 10, th.bed);
-    r(x + 4, y + 26, w - 8, 2, 'rgba(255,255,255,.16)');
-    r(x + 6, y + 14, w - 12, 14, '#f3ead8');
-    r(x + 8, y + 10, 16, 8, '#ffffff');
-    r(x + 9, y + 11, 14, 2, '#e3dccb');
-    if (level >= 3) r(x + 26, y + 10, 14, 8, '#ffffff');
-    const bx = level >= 3 ? x + 34 : x + 24;
-    r(bx, y + 14, x + w - 6 - bx, 16, th.blanket);
-    r(bx, y + 14, x + w - 6 - bx, 3, th.blanket2);
-    r(bx, y + 26, x + w - 6 - bx, 2, 'rgba(0,0,0,.2)');
-    r(x + 6, y + 36, 4, 6, th.bed);
-    r(x + w - 10, y + 36, 4, 6, th.bed);
-  }
-
-  function drawRoomTable(ctx, x, y, th, level, t) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x, y, 42, 6, th.bed);
-    r(x, y, 42, 2, 'rgba(255,255,255,.18)');
-    if (level >= 2) r(x + 8, y + 2, 26, 5, level >= 4 ? '#ffd166' : '#f3ead8');
-    r(x + 4, y + 6, 4, 16, th.bed);
-    r(x + 34, y + 6, 4, 16, th.bed);
-    r(x + 4, y + 20, 34, 2, 'rgba(0,0,0,.2)');
-    if (level <= 2) {
-      r(x + 18, y - 10, 6, 10, '#3b4a6b');
-      r(x + 14, y - 18, 14, 8, '#ffcc66');
-      r(x + 16, y - 16, 10, 4, '#fff3c4');
-      ctx.save();
-      ctx.globalAlpha = 0.18 + 0.05 * Math.sin(t * 5);
-      ctx.fillStyle = '#ffe6a3';
-      ctx.fillRect(x + 6, y - 24, 30, 22);
-      ctx.restore();
-    } else {
-      r(x + 18, y - 8, 8, 8, '#c96a4a');
-      r(x + 21, y - 16, 2, 8, '#3f8f52');
-      r(x + 16, y - 14, 5, 5, level >= 4 ? '#ff92b3' : '#ffcc66');
-      r(x + 24, y - 17, 5, 5, level >= 4 ? '#c9a2ff' : '#ff8fa3');
-    }
-  }
-
-  function drawRoomPicture(ctx, x, y, w, h, frame, inner) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x, y, w, h, frame);
-    r(x + 3, y + 3, w - 6, h - 6, inner);
-    r(x + 5, y + h - 9, w - 10, 4, 'rgba(0,0,0,.25)');
-    r(x + w - 10, y + 5, 4, 4, 'rgba(255,255,255,.45)');
-  }
-
-  function drawRoomTrophies(ctx, x, y) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x, y + 20, 36, 3, '#6b4a30');
-    r(x, y + 23, 4, 4, '#5a3b28');
-    r(x + 32, y + 23, 4, 4, '#5a3b28');
-    r(x + 4, y + 8, 9, 12, '#ffd166');
-    r(x + 6, y + 4, 5, 4, '#ffd166');
-    r(x + 2, y + 11, 2, 5, '#ffd166');
-    r(x + 13, y + 11, 2, 5, '#ffd166');
-    r(x + 5, y + 19, 7, 2, '#c9a24a');
-    r(x + 20, y + 10, 9, 10, '#c9cfdb');
-    r(x + 22, y + 6, 5, 4, '#c9cfdb');
-    r(x + 21, y + 19, 7, 2, '#9aa3b5');
-    r(x + 31, y + 12, 3, 8, '#ffd166');
-    r(x + 29, y + 14, 7, 3, '#ffd166');
   }
 
   function drawRoomChandelier(ctx, cx, y, t) {
@@ -1627,48 +2127,585 @@
     ctx.restore();
   }
 
-  function drawRoomBowl(ctx, x, y, th) {
-    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
-    r(x, y + 4, 16, 6, th.rugA);
-    r(x + 1, y + 3, 14, 2, th.trim);
-    r(x + 3, y + 6, 10, 2, th.rugB);
-    r(x + 6, y, 4, 3, '#f3ead8');
+  // Генератор планировки дома: сид из номера участка (+ уровень), поэтому у каждого дома своя карта
+  function buildHouseMap(house, city) {
+    const level = clamp(house.level || 1, 1, 4);
+    const plot = Math.max(0, Number(house.plot) || 0);
+    const rng = mulberry32((Math.imul(plot + 1, 2654435761) ^ Math.imul(level, 40503) ^ 0x9e3779b9) >>> 0);
+    const C = 14 + (level >= 2 ? 1 : 0) + (level >= 3 ? 1 : 0) + (level >= 4 ? 1 : 0);
+    const R = level >= 3 ? 11 : 10;
+    const W = C * TILE;
+    const H = R * TILE;
+    const WALL_H = 64;
+    const th = ROOM_THEMES[level];
+    const accent = th.accents[Math.floor(rng() * th.accents.length)];
+    const doorX = clamp(1 + Math.floor((C - 2) / 2) + (Math.floor(rng() * 3) - 1), 1, C - 2);
+    const k = (x, y) => `${x},${y}`;
+    const solid = new Set();
+    for (let y = 0; y < R; y++) {
+      for (let x = 0; x < C; x++) {
+        if (x === 0 || x === C - 1 || y <= 1 || y === R - 1) solid.add(k(x, y));
+      }
+    }
+    solid.delete(k(doorX, R - 1));
+
+    const occ = new Set();
+    occ.add(k(doorX, R - 2));
+    occ.add(k(doorX, R - 3));
+    const objects = [];
+    const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
+    const shuffle = (arr) => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const free = (x, y, w, h) => {
+      if (x < 1 || y < 2 || x + w - 1 > C - 2 || y + h - 1 > R - 2) return false;
+      for (let yy = y; yy < y + h; yy++) {
+        for (let xx = x; xx < x + w; xx++) {
+          if (occ.has(k(xx, yy)) || solid.has(k(xx, yy))) return false;
+        }
+      }
+      return true;
+    };
+    const addObj = (type, tx, ty, tw, thh, extra) => {
+      const o = Object.assign({ type, tx, ty, tw, th: thh }, extra || {});
+      objects.push(o);
+      for (let yy = ty; yy < ty + thh; yy++) {
+        for (let xx = tx; xx < tx + tw; xx++) {
+          occ.add(k(xx, yy));
+          solid.add(k(xx, yy));
+        }
+      }
+      return o;
+    };
+    const placeSomewhere = (type, tw, thh, ys, extra) => {
+      const xs = shuffle(range(1, C - 1 - tw));
+      for (const ty of ys) {
+        for (const tx of xs) {
+          if (free(tx, ty, tw, thh)) return addObj(type, tx, ty, tw, thh, extra);
+        }
+      }
+      return null;
+    };
+
+    // Кровать — у стены, слева или справа
+    const bedLeft = rng() < 0.5;
+    const bed = addObj('bed', bedLeft ? 1 : C - 3, 2, 2, 2);
+
+    // Печь или камин — у стены
+    let fireObj = null;
+    for (const tx of shuffle(range(1, C - 3))) {
+      if (free(tx, 2, 2, 2)) {
+        fireObj = addObj(level === 1 ? 'stove' : 'fireplace', tx, 2, 2, 2);
+        break;
+      }
+    }
+    if (!fireObj) fireObj = placeSomewhere(level === 1 ? 'stove' : 'fireplace', 2, 2, range(2, R - 3));
+
+    // Лестница на второй этаж (3+ уровень)
+    let stairs = null;
+    if (level >= 3) {
+      for (const tx of shuffle(range(1, C - 3))) {
+        if (free(tx, 2, 2, 2)) {
+          stairs = addObj('stairs', tx, 2, 2, 2);
+          break;
+        }
+      }
+      if (!stairs) stairs = placeSomewhere('stairs', 2, 2, range(2, R - 3));
+    }
+
+    // Место, где ищем монеты (зависит от уровня)
+    let searchObj = bed;
+    if (level === 2) {
+      const sofa = placeSomewhere('sofa', 2, 1, shuffle(range(4, R - 3)).concat(shuffle(range(3, R - 3))));
+      searchObj = sofa || bed;
+    } else if (level === 3) {
+      searchObj = stairs || bed;
+    } else if (level === 4) {
+      let trophy = null;
+      for (const ty of [2, 3, 4]) {
+        for (const tx of shuffle(range(1, C - 2))) {
+          if (free(tx, ty, 1, 1)) {
+            trophy = addObj('trophy', tx, ty, 1, 1);
+            break;
+          }
+        }
+        if (trophy) break;
+      }
+      searchObj = trophy || bed;
+    }
+
+    // Стол
+    const table = placeSomewhere('table', 2, 1, shuffle(range(3, R - 3))) || placeSomewhere('table', 2, 1, range(2, R - 3));
+
+    // Стол с чертежами для улучшения (только в своём доме и не на максимуме)
+    // Ставим подальше от места поиска монет, чтобы подсказки не перекрывались
+    let upgradeObj = null;
+    if (house.isOwn && level < 4) {
+      const cornerYs = shuffle([R - 2, R - 3, 3, 4, 2]);
+      const cornerXs = shuffle([1, C - 2, 2, C - 3]);
+      const nearSearch = (tx, ty) => searchObj
+        && tx >= searchObj.tx - 2 && tx <= searchObj.tx + searchObj.tw + 1
+        && ty >= searchObj.ty - 2 && ty <= searchObj.ty + searchObj.th + 1;
+      for (let pass = 0; pass < 2 && !upgradeObj; pass++) {
+        for (const ty of cornerYs) {
+          for (const tx of cornerXs) {
+            if (upgradeObj || !free(tx, ty, 1, 1)) continue;
+            if (pass === 0 && nearSearch(tx, ty)) continue;
+            upgradeObj = addObj('upgrade', tx, ty, 1, 1);
+          }
+        }
+      }
+    }
+
+    // Доп. мебель — своя для каждого дома
+    const pool = shuffle(['plant', 'chest', 'wardrobe', 'bookshelf', 'sofa', 'plant', 'chest']);
+    const wantExtras = level;
+    let extras = 0;
+    for (const type of pool) {
+      if (extras >= wantExtras) break;
+      if (type === 'sofa' && searchObj && searchObj.type === 'sofa') continue;
+      let o = null;
+      if (type === 'bookshelf') o = placeSomewhere('bookshelf', 2, 1, [2, 3, 4]);
+      else if (type === 'wardrobe') o = placeSomewhere('wardrobe', 1, 2, shuffle(range(2, R - 3)));
+      else o = placeSomewhere(type, 1, 1, shuffle(range(2, R - 3)));
+      if (o) extras++;
+    }
+
+    // Миски питомцев (декор, ходить можно)
+    const bowls = [];
+    for (const ty of [2, 3]) {
+      for (const tx of shuffle(range(1, C - 2))) {
+        if (bowls.length >= (level >= 3 ? 2 : 1)) break;
+        if (!occ.has(k(tx, ty)) && !solid.has(k(tx, ty))) {
+          bowls.push({ tx, ty });
+          occ.add(k(tx, ty));
+        }
+      }
+    }
+
+    // Ковёр в центре комнаты
+    const rugW = level >= 3 ? 128 : 104;
+    const rugH = level >= 3 ? 64 : 56;
+    const rug = {
+      x: Math.round((W - rugW) / 2),
+      y: Math.round((R - 1) * TILE - 14 - rugH),
+      w: rugW,
+      h: rugH,
+      variant: Math.floor(rng() * 3)
+    };
+
+    // Окна на задней стене
+    const slotXs = [26, Math.round(W / 2 - 26), W - 80];
+    const featureCenters = [];
+    for (const o of objects) {
+      if (o.ty === 2 && (o.type === 'stove' || o.type === 'fireplace' || o.type === 'stairs')) {
+        featureCenters.push(o.tx * TILE + (o.tw * TILE) / 2);
+      }
+    }
+    const wantWindows = level === 1 ? 1 : 2;
+    const windows = [];
+    for (const sx of shuffle(slotXs)) {
+      if (windows.length >= wantWindows) break;
+      const cx = sx + 26;
+      if (featureCenters.some((fx) => Math.abs(fx - cx) < 42)) continue;
+      if (level >= 4 && Math.abs(W / 2 - cx) < 42) continue;
+      if (windows.some((w) => Math.abs(w.x - sx) < 60)) continue;
+      windows.push({ x: sx, y: 10, w: 52, h: 40 });
+    }
+    windows.sort((a, b) => a.x - b.x);
+
+    // Декор на стене: картины, часы, трофеи
+    const wallDecor = [];
+    const wallBusy = windows.map((w) => [w.x - 6, w.x + w.w + 6]);
+    if (level >= 4) wallBusy.push([W / 2 - 30, W / 2 + 30]);
+    const decorSlots = shuffle([92, 128, 164, 200, 236, 272, 308, 344, 380, 416].filter((x) => x + 42 < W - 10));
+    const addWall = (type, w, h, extra) => {
+      for (const x of decorSlots) {
+        if (x + w > W - 12) continue;
+        if (wallBusy.some(([a, b]) => x < b + 6 && x + w > a - 6)) continue;
+        wallDecor.push(Object.assign({ type, x, y: type === 'clock' ? 14 : 16, w, h }, extra || {}));
+        wallBusy.push([x, x + w]);
+        return true;
+      }
+      return false;
+    };
+    if (level === 2) {
+      addWall('picture', 32, 24, { variant: Math.floor(rng() * 3) });
+    } else if (level === 3) {
+      addWall('picture', 32, 24, { variant: Math.floor(rng() * 3) });
+      if (rng() < 0.6) addWall('clock', 22, 22);
+    } else if (level === 4) {
+      addWall('trophies', 42, 26);
+      addWall('picture', 30, 22, { variant: Math.floor(rng() * 3) });
+      addWall('picture', 26, 20, { variant: Math.floor(rng() * 3) });
+    }
+    const chandelier = level >= 4 ? { x: Math.round(W / 2), y: 0 } : null;
+
+    // Точка огня
+    let fire = null;
+    if (fireObj) {
+      if (fireObj.type === 'stove') fire = { x: fireObj.tx * TILE + 32, y: fireObj.ty * TILE + 45, kind: 'stove' };
+      else fire = { x: fireObj.tx * TILE + 32, y: fireObj.ty * TILE + 58, kind: 'fireplace' };
+    }
+
+    return {
+      plot, level, C, R, W, H, WALL_H, th, accent, doorX, solid, objects, wallDecor, windows, rug, bowls,
+      chandelier, fire, searchObj, upgradeObj, table,
+      spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
+      door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
+    };
   }
 
-  function renderHouseRoom(canvas, opts) {
-    const o = opts || {};
-    const level = Math.max(1, Math.min(4, o.level || 1));
-    const pets = Array.isArray(o.pets) ? o.pets.slice(0, 5) : [];
-    const t = Number(o.t) || 0;
-    const W = 288;
-    const H = 162;
-    const WALL_H = 104;
-    if (canvas.width !== W) canvas.width = W;
-    if (canvas.height !== H) canvas.height = H;
+  function drawHouseRug(ctx, rug, th, accent, variant) {
+    const { x, y, w, h } = rug;
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x, y, w, h, th.rugBase);
+    r(x, y, w, 2, 'rgba(255,255,255,.18)');
+    r(x, y + h - 2, w, 2, 'rgba(0,0,0,.25)');
+    r(x + 4, y + 4, w - 8, 3, th.rugAccent);
+    r(x + 4, y + h - 7, w - 8, 3, th.rugAccent);
+    r(x + 4, y + 4, 3, h - 8, th.rugAccent);
+    r(x + w - 7, y + 4, 3, h - 8, th.rugAccent);
+    if (variant === 0) {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      for (let i = 0; i < 3; i++) {
+        const s = 20 - i * 6;
+        const col = i % 2 ? th.rugAccent : accent;
+        r(cx - s, cy - 2, s * 2, 4, col);
+        r(cx - 2, cy - s * 0.6, 4, s * 1.2, col);
+      }
+    } else if (variant === 1) {
+      for (let sx = x + 16; sx < x + w - 12; sx += 16) r(sx, y + 11, 5, h - 22, th.rugAccent);
+    } else {
+      for (let yy = y + 12; yy < y + h - 8; yy += 12) {
+        for (let xx = x + 14; xx < x + w - 10; xx += 14) {
+          if ((((xx + yy) / 2) | 0) % 2 === 0) r(xx, yy, 6, 6, accent);
+        }
+      }
+    }
+    for (let fx = x + 6; fx < x + w - 4; fx += 8) {
+      r(fx, y - 3, 3, 3, th.rugAccent);
+      r(fx, y + h, 3, 3, th.rugAccent);
+    }
+  }
+
+  function drawHouseWallDecor(ctx, d, th, accent) {
+    const r = (a, b, c, d2, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d2); };
+    const x = d.x;
+    const y = d.y;
+    if (d.type === 'picture') {
+      const frame = th === ROOM_THEMES[4] ? '#ffd166' : th.woodDark;
+      const inner = ['#3fa0a8', '#2f6f55', '#7a2f3a'][d.variant % 3];
+      r(x, y, d.w, d.h, frame);
+      r(x + 3, y + 3, d.w - 6, d.h - 6, inner);
+      r(x + 5, y + d.h - 9, d.w - 10, 4, 'rgba(0,0,0,.28)');
+      r(x + d.w - 11, y + 5, 4, 4, 'rgba(255,255,255,.5)');
+      r(x + 7, y + 6, 5, 5, accent);
+    } else if (d.type === 'clock') {
+      r(x, y, d.w, d.h, th.woodDark);
+      r(x + 3, y + 3, d.w - 6, d.h - 6, '#f3ead8');
+      r(x + Math.floor(d.w / 2) - 1, y + 5, 2, Math.floor(d.h / 2) - 4, '#3b2c22');
+      r(x + Math.floor(d.w / 2) - 1, y + Math.floor(d.h / 2) - 1, 7, 2, '#3b2c22');
+      r(x + Math.floor(d.w / 2) - 1, y + Math.floor(d.h / 2) - 1, 2, 2, '#c94a3a');
+    } else if (d.type === 'trophies') {
+      r(x, y + 20, 42, 3, th.woodDark);
+      r(x, y + 20, 42, 1, th.woodLight);
+      r(x + 4, y + 22, 3, 4, th.woodDark);
+      r(x + 35, y + 22, 3, 4, th.woodDark);
+      r(x + 6, y + 8, 9, 12, '#ffd166');
+      r(x + 8, y + 4, 5, 4, '#ffd166');
+      r(x + 4, y + 11, 2, 5, '#ffd166');
+      r(x + 15, y + 11, 2, 5, '#ffd166');
+      r(x + 7, y + 19, 7, 2, '#c9a24a');
+      r(x + 22, y + 10, 9, 10, '#c9cfdb');
+      r(x + 24, y + 6, 5, 4, '#c9cfdb');
+      r(x + 23, y + 19, 7, 2, '#9aa3b5');
+    }
+  }
+
+  function drawHouseObject(ctx, o, map) {
+    const x = o.tx * TILE;
+    const y = o.ty * TILE;
+    const w = o.tw * TILE;
+    const h = o.th * TILE;
+    const th = map.th;
+    const accent = map.accent;
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+
+    if (o.type === 'bed') {
+      r(x + 6, y + h - 8, w - 10, 7, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 2, w - 8, 22, th.woodDark);
+      r(x + 4, y + 2, w - 8, 3, th.woodLight);
+      r(x + 2, y + 18, 6, 10, th.woodDark);
+      r(x + w - 8, y + 18, 6, 10, th.woodDark);
+      r(x + 6, y + 24, w - 12, h - 32, '#f3ead8');
+      r(x + 9, y + 26, 20, 10, '#ffffff');
+      r(x + 10, y + 27, 18, 2, '#e3dccb');
+      if (map.level >= 3) {
+        r(x + 33, y + 26, 20, 10, '#ffffff');
+        r(x + 34, y + 27, 18, 2, '#e3dccb');
+      }
+      const by = y + 36;
+      r(x + 8, by, w - 16, h - 44, accent);
+      r(x + 8, by, w - 16, 4, th.blanket2);
+      r(x + 8, by + 4, w - 16, 2, 'rgba(0,0,0,.14)');
+      r(x + 8, by, 4, h - 44, shadeHex(accent, -0.22));
+      r(x + w - 12, by, 4, h - 44, shadeHex(accent, -0.22));
+      r(x + 8, y + h - 8, 5, 6, th.woodDark);
+      r(x + w - 13, y + h - 8, 5, 6, th.woodDark);
+    } else if (o.type === 'stove') {
+      const x0 = x + 12;
+      r(x + 6, y + h - 6, 52, 5, 'rgba(0,0,0,.22)');
+      r(x0 + 14, y - 16, 12, 32, '#9aa3b5');
+      r(x0 + 12, y - 18, 16, 4, '#7d8699');
+      r(x0 + 14, y - 14, 3, 28, 'rgba(255,255,255,.22)');
+      r(x0, y + 14, 40, 44, '#c9cfdb');
+      r(x0, y + 14, 40, 5, '#e6ebf3');
+      r(x0 + 30, y + 19, 10, 39, '#aab2c2');
+      r(x0, y + 54, 40, 6, '#7d8699');
+      r(x0 + 6, y + 22, 26, 26, '#241a1e');
+      r(x0 + 6, y + 22, 26, 3, '#3a2a2e');
+      r(x0 + 32, y + 30, 4, 4, '#ffcc66');
+      r(x0 + 2, y + 18, 3, 36, 'rgba(255,255,255,.18)');
+    } else if (o.type === 'fireplace') {
+      const x0 = x + 4;
+      r(x0 + 2, y + h - 5, 56, 5, 'rgba(0,0,0,.22)');
+      r(x0, y + 4, 56, 58, '#8a4a3a');
+      for (let row = 0; row < 7; row++) {
+        for (let col = 0; col < 5; col++) {
+          const bx = x0 + col * 12 - (row % 2) * 6;
+          const by = y + 8 + row * 8;
+          const bx2 = Math.max(x0, bx);
+          const bw = Math.min(11, x0 + 56 - bx2);
+          if (bw > 0) r(bx2, by, bw, 6, (row + col) % 2 ? '#8a4a3a' : '#7c4033');
+        }
+      }
+      r(x0 - 4, y, 64, 6, th.woodDark);
+      r(x0 - 4, y, 64, 2, th.woodLight);
+      if (map.level >= 4) r(x0 - 4, y + 4, 64, 2, '#ffcc66');
+      r(x0 + 14, y + 22, 28, 38, '#241a1e');
+      r(x0 + 14, y + 22, 28, 4, '#3a2a2e');
+      r(x0 + 14, y + 56, 28, 4, '#3a2a2e');
+      if (map.level >= 3) {
+        r(x0 + 6, y - 12, 11, 12, '#5a3b28');
+        r(x0 + 8, y - 10, 7, 6, '#f3ead8');
+      }
+      if (map.level >= 4) {
+        r(x0 + 44, y - 12, 8, 11, '#ffd166');
+        r(x0 + 46, y - 17, 4, 5, '#ffd166');
+        r(x0 + 43, y - 9, 2, 4, '#ffd166');
+        r(x0 + 51, y - 9, 2, 4, '#ffd166');
+      }
+    } else if (o.type === 'table') {
+      r(x + 10, y + 22, 44, 4, 'rgba(0,0,0,.2)');
+      r(x + 8, y + 18, 5, 10, th.woodDark);
+      r(x + 51, y + 18, 5, 10, th.woodDark);
+      r(x + 6, y + 6, 52, 14, th.wood);
+      r(x + 6, y + 6, 52, 3, th.woodLight);
+      r(x + 6, y + 17, 52, 3, th.woodDark);
+      if (map.level <= 2) {
+        r(x + 28, y + 2, 8, 4, '#3b4a6b');
+        r(x + 23, y - 6, 18, 8, '#ffcc66');
+        r(x + 25, y - 4, 14, 4, '#fff3c4');
+      } else {
+        r(x + 26, y - 2, 12, 8, '#c96a4a');
+        r(x + 30, y - 9, 2, 8, '#3f8f52');
+        r(x + 25, y - 8, 6, 6, map.level >= 4 ? '#ff92b3' : '#ffcc66');
+        r(x + 33, y - 10, 6, 6, map.level >= 4 ? '#c9a2ff' : '#ff8fa3');
+      }
+    } else if (o.type === 'sofa') {
+      const dk = shadeHex(accent, -0.28);
+      r(x + 6, y + h - 5, 52, 4, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 2, 56, 16, dk);
+      r(x + 4, y + 2, 56, 3, 'rgba(255,255,255,.18)');
+      r(x + 6, y + 15, 52, 12, accent);
+      r(x + 6, y + 15, 52, 3, 'rgba(255,255,255,.16)');
+      r(x + 32, y + 16, 2, 10, dk);
+      r(x, y + 8, 9, 20, dk);
+      r(x + 55, y + 8, 9, 20, dk);
+      r(x, y + 8, 9, 3, 'rgba(255,255,255,.15)');
+      r(x + 55, y + 8, 9, 3, 'rgba(255,255,255,.15)');
+      r(x + 8, y + 27, 4, 4, th.woodDark);
+      r(x + 52, y + 27, 4, 4, th.woodDark);
+    } else if (o.type === 'bookshelf') {
+      r(x + 4, y + h - 4, 56, 4, 'rgba(0,0,0,.2)');
+      r(x + 6, y - 12, 52, 40, th.woodDark);
+      r(x + 6, y - 12, 52, 3, th.woodLight);
+      r(x + 9, y - 9, 46, 34, '#3a2a22');
+      r(x + 9, y + 7, 46, 3, th.woodDark);
+      const cols = ['#ff6b6b', '#ffcc66', '#7ee29a', '#7ec8ff', '#c9a2ff', '#ff9f6b', '#ff92b3'];
+      for (let row = 0; row < 2; row++) {
+        for (let i = 0; i < 8; i++) {
+          const bh = 9 + (hash(i + row * 9, map.plot + 3) % 4);
+          r(x + 11 + i * 5, y - 9 + row * 16 + (12 - bh), 4, bh, cols[(i + row * 3 + map.plot) % cols.length]);
+        }
+      }
+      r(x + 12, y + 26, 4, 4, th.woodDark);
+      r(x + 48, y + 26, 4, 4, th.woodDark);
+    } else if (o.type === 'wardrobe') {
+      r(x + 4, y + h - 5, 26, 4, 'rgba(0,0,0,.22)');
+      r(x + 3, y + 4, 26, 54, th.wood);
+      r(x + 1, y + 1, 30, 6, th.woodDark);
+      r(x + 3, y + 4, 26, 3, th.woodLight);
+      r(x + 16, y + 8, 1, 46, th.woodDark);
+      r(x + 12, y + 30, 3, 6, '#ffcc66');
+      r(x + 18, y + 30, 3, 6, '#ffcc66');
+      r(x + 3, y + 54, 26, 4, th.woodDark);
+    } else if (o.type === 'plant') {
+      r(x + 8, y + 27, 18, 4, 'rgba(0,0,0,.2)');
+      r(x + 10, y + 18, 12, 11, '#c96a4a');
+      r(x + 8, y + 16, 16, 4, '#a8503a');
+      r(x + 14, y + 6, 4, 12, '#2f7a4f');
+      r(x + 8, y + 10, 6, 6, '#3f9a62');
+      r(x + 18, y + 8, 6, 6, '#3f9a62');
+      r(x + 12, y + 2, 8, 6, '#57b878');
+      r(x + 10, y + 4, 4, 3, '#6fd08f');
+    } else if (o.type === 'chest') {
+      r(x + 3, y + 27, 28, 3, 'rgba(0,0,0,.2)');
+      r(x + 3, y + 12, 26, 15, th.wood);
+      r(x + 2, y + 7, 28, 8, th.woodLight);
+      r(x + 2, y + 7, 28, 2, 'rgba(255,255,255,.25)');
+      r(x + 3, y + 12, 3, 15, '#ffcc66');
+      r(x + 26, y + 12, 3, 15, '#ffcc66');
+      r(x + 14, y + 12, 4, 6, '#ffd166');
+    } else if (o.type === 'stairs') {
+      r(x + 38, y + 2, 22, 28, '#2a1b14');
+      r(x + 36, y, 26, 4, th.trim);
+      r(x + 36, y, 4, 30, th.trim);
+      r(x + 58, y, 4, 30, th.trim);
+      const steps = 6;
+      for (let i = 0; i < steps; i++) {
+        const sx = x + 4 + i * 5;
+        const sy = y + 56 - (i + 1) * 8;
+        const sw = 46 - i * 5;
+        r(sx, sy, sw, 8, i % 2 ? th.woodLight : th.wood);
+        r(sx, sy, sw, 2, th.woodLight);
+        r(sx, sy + 6, sw, 2, 'rgba(0,0,0,.22)');
+      }
+      for (let i = 0; i < steps; i++) {
+        const px = x + 6 + i * 5;
+        const py = y + 56 - (i + 1) * 8 - 10;
+        r(px, py, 2, 10, th.trim);
+        r(px, py, 5, 2, th.trim);
+      }
+    } else if (o.type === 'trophy') {
+      r(x + 4, y + 28, 24, 3, 'rgba(0,0,0,.22)');
+      r(x + 8, y + 16, 16, 13, '#c9cfdb');
+      r(x + 8, y + 16, 16, 3, '#e9eef5');
+      r(x + 8, y + 26, 16, 3, '#9aa3b5');
+      r(x + 10, y + 4, 12, 10, '#ffd166');
+      r(x + 12, y + 2, 8, 3, '#ffd166');
+      r(x + 7, y + 6, 3, 5, '#ffd166');
+      r(x + 22, y + 6, 3, 5, '#ffd166');
+      r(x + 13, y + 14, 6, 2, '#c9a24a');
+      r(x + 12, y + 6, 2, 5, 'rgba(255,255,255,.5)');
+    } else if (o.type === 'upgrade') {
+      r(x + 4, y + 28, 24, 3, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 14, 24, 10, th.wood);
+      r(x + 4, y + 14, 24, 3, th.woodLight);
+      r(x + 6, y + 24, 4, 7, th.woodDark);
+      r(x + 22, y + 24, 4, 7, th.woodDark);
+      r(x + 8, y + 9, 15, 8, '#7ec8ff');
+      r(x + 10, y + 11, 8, 1, '#e9f6ff');
+      r(x + 10, y + 13, 10, 1, '#e9f6ff');
+      r(x + 19, y + 8, 4, 10, '#f3ead8');
+      r(x + 20, y + 8, 2, 10, '#d9cdb4');
+      r(x + 5, y + 6, 2, 9, th.woodDark);
+      r(x + 3, y + 4, 7, 4, '#c9cfdb');
+    }
+  }
+
+  function drawHouseWindow(ctx, x, y, w, h, th, t, level, accent) {
+    const r = (a, b, c, d, col) => { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); };
+    r(x - 4, y - 4, w + 8, h + 8, th.trim);
+    r(x - 2, y - 2, w + 4, h + 4, '#e9dcc2');
+    r(x, y, w, h, '#5aa7e0');
+    r(x, y, w, 14, '#7ec8ff');
+    r(x, y + 14, w, 10, '#8fd0f5');
+    const span = Math.max(1, w - 8);
+    const cloud = ((Math.floor(t * 2) % span) + span) % span;
+    r(x + cloud, y + 15, 12, 3, 'rgba(255,255,255,.85)');
+    r(x + ((cloud + 18) % span), y + 21, 9, 3, 'rgba(255,255,255,.65)');
+    r(x + w - 16, y + 5, 7, 7, '#ffe08a');
+    r(x + w - 19, y + 7, 2, 3, '#ffe08a');
+    r(x + w - 8, y + 7, 2, 3, '#ffe08a');
+    r(x, y + h - 12, w, 12, '#3f6f55');
+    r(x + 6, y + h - 17, 11, 7, '#2f5a45');
+    r(x + 26, y + h - 21, 14, 10, '#356350');
+    r(x + Math.floor(w / 2) - 1, y, 2, h, th.trim);
+    r(x, y + Math.floor(h / 2) - 1, w, 2, th.trim);
+    r(x - 6, y + h + 4, w + 12, 4, th.trim);
+    r(x - 6, y + h + 4, w + 12, 1, 'rgba(255,255,255,.25)');
+    if (level >= 2) {
+      r(x + 7, y + h - 2, 8, 6, '#c96a4a');
+      r(x + 9, y + h - 9, 2, 7, '#3f8f52');
+      r(x + 6, y + h - 11, 6, 5, level >= 4 ? accent : '#ffcc66');
+      r(x + 13, y + h - 10, 5, 4, level >= 4 ? '#ff92b3' : '#ffd166');
+    }
+  }
+
+  function drawHouseSparkle(ctx, cx, cy, t, phase, color) {
+    const p = 0.5 + 0.5 * Math.sin(t * 3.4 + phase);
+    if (p < 0.35) return;
+    const s = 2 + Math.round(p * 2);
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - s, y - 1, s * 2, 2);
+    ctx.fillRect(x - 1, y - s, 2, s * 2);
+    ctx.fillStyle = '#fff7d6';
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+
+  function drawHouseBowl(ctx, tx, ty, th, accent) {
+    const x = tx * TILE + 8;
+    const y = ty * TILE + 18;
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, y + 4, 16, 6);
+    ctx.fillStyle = th.trim;
+    ctx.fillRect(x + 1, y + 3, 14, 2);
+    ctx.fillStyle = '#f3ead8';
+    ctx.fillRect(x + 3, y + 6, 10, 2);
+    ctx.fillRect(x + 6, y, 4, 3);
+  }
+
+  // Статичная часть комнаты: стены, пол, ковёр, мебель
+  function renderHouseStatic(map) {
+    const { W, H, C, R, WALL_H, th, accent, doorX } = map;
+    const level = map.level;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
     const ctx = canvas.getContext('2d');
-    const th = HOUSE_THEMES[level];
     const r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
 
-    // стена
+    // ---- задняя стена ----
     r(0, 0, W, WALL_H, th.wall);
     if (level === 1) {
       for (let y = 0; y < WALL_H; y += 12) {
         r(0, y, W, 2, th.wallDark);
         r(0, y + 2, W, 1, th.wallLight);
-        for (let x = 10 + ((y / 12) % 2) * 14; x < W; x += 44) r(x, y + 4, 2, 5, th.wallDark);
+        for (let x = 10 + (((y / 12) | 0) % 2) * 14; x < W; x += 44) r(x, y + 4, 2, 5, th.wallDark);
       }
     } else if (level === 2) {
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 44; i++) {
         const hx = hash(i * 7 + 3, 11) % W;
-        const hy = hash(i * 13 + 5, 29) % (WALL_H - 18);
+        const hy = hash(i * 13 + 5, 29) % (WALL_H - 20);
         r(hx, hy, 2, 2, th.wallDark);
       }
-      r(0, WALL_H - 14, W, 14, th.wallDark);
-      r(0, WALL_H - 15, W, 1, th.wallLight);
+      r(0, WALL_H - 16, W, 16, th.wallDark);
+      r(0, WALL_H - 17, W, 1, th.wallLight);
+      for (let x = 12; x < W; x += 24) r(x, WALL_H - 14, 2, 12, 'rgba(255,255,255,.08)');
     } else if (level === 3) {
-      for (let x = 0; x < W; x += 16) r(x, 0, 2, WALL_H - 14, th.wallLight);
-      r(0, WALL_H - 14, W, 14, th.wallDark);
-      r(0, WALL_H - 15, W, 1, th.wallLight);
+      for (let x = 0; x < W; x += 16) r(x, 0, 2, WALL_H - 16, th.wallLight);
+      r(0, WALL_H - 16, W, 16, th.wallDark);
+      r(0, WALL_H - 17, W, 1, th.wallLight);
     } else {
       for (let x = 8; x < W; x += 24) {
         r(x, 8, 2, WALL_H - 24, th.wallLight);
@@ -1676,73 +2713,71 @@
       }
       r(0, 0, W, 6, th.trim);
       r(0, 6, W, 1, '#8a6a2a');
-      r(0, WALL_H - 12, W, 12, '#4a3963');
-      r(0, WALL_H - 13, W, 1, th.trim);
+      r(0, WALL_H - 14, W, 14, '#4a3963');
+      r(0, WALL_H - 15, W, 1, th.trim);
     }
+    // плинтус задней стены
+    r(0, WALL_H - 5, W, 5, th.trim);
+    r(0, WALL_H - 5, W, 1, 'rgba(255,255,255,.22)');
 
-    // пол
-    r(0, WALL_H, W, H - WALL_H, th.floor);
-    r(0, WALL_H, W, 3, 'rgba(0,0,0,.25)');
-    for (let y = WALL_H + 10; y < H; y += 10) r(0, y, W, 1, th.floorLine);
-    for (let row = 0, y = WALL_H + 3; y < H; y += 10, row++) {
-      for (let x = (row % 2) * 20 + 6; x < W; x += 40) r(x, y, 1, 7, th.floorLine);
+    // ---- пол ----
+    const floorY = WALL_H;
+    const floorH = (R - 1) * TILE - floorY;
+    r(0, floorY, W, floorH, th.floor);
+    const seed = hash(map.plot + 1, level * 17);
+    for (let row = 0, y = floorY + 3; y < floorY + floorH; y += 10, row++) {
+      if ((row + seed) % 3 === 0) r(0, y, W, 7, th.floorAlt);
+      r(0, y + 7, W, 1, th.floorLine);
+      const off = ((seed >> (row % 8)) + row * 13) % 40;
+      for (let x = off; x < W; x += 40) r(x, y, 1, 7, th.floorLine);
     }
-
-    // окно
-    drawRoomWindow(ctx, 24, 16, 48, 40, th, t, level);
+    r(0, floorY, W, 6, 'rgba(0,0,0,.22)');
+    r(0, floorY, 8, floorH, 'rgba(0,0,0,.18)');
+    r(W - 8, floorY, 8, floorH, 'rgba(0,0,0,.18)');
 
     // ковёр
-    r(92, 128, 124, 26, th.rugA);
-    r(96, 131, 116, 20, th.rugB);
-    r(102, 135, 104, 12, th.rugA);
-    r(92, 128, 124, 2, 'rgba(255,255,255,.18)');
+    drawHouseRug(ctx, map.rug, th, accent, map.rug.variant);
 
-    // печь / камин
-    if (level === 1) drawRoomStove(ctx, 240, 46, t);
-    else drawRoomFireplace(ctx, 232, 34, th, t, level);
-
-    // лестница на второй этаж
-    if (level >= 3) drawRoomStairs(ctx, 94, 102, th);
-
-    // кровать
-    drawRoomBed(ctx, 12, 88, th, level);
-
-    // столик
-    drawRoomTable(ctx, 128, 106, th, level, t);
-
-    // декор стен
-    if (level === 2) drawRoomPicture(ctx, 134, 24, 30, 22, '#ffcc66', '#3fa0a8');
-    if (level === 3) drawRoomPicture(ctx, 132, 24, 30, 22, '#7ec8ff', '#2f6f55');
-    if (level === 4) {
-      drawRoomPicture(ctx, 128, 22, 28, 20, '#ffd166', '#7a2f3a');
-      drawRoomPicture(ctx, 160, 26, 24, 18, '#ff92b3', '#3b2f7a');
-      drawRoomTrophies(ctx, 190, 20);
-      drawRoomChandelier(ctx, 144, 0, t);
+    // ---- боковые стены ----
+    r(0, floorY, 32, H - floorY, th.wallDark);
+    r(W - 32, floorY, 32, H - floorY, th.wallDark);
+    for (let y = floorY; y < H; y += 16) {
+      r(0, y, 32, 1, 'rgba(0,0,0,.18)');
+      r(W - 32, y, 32, 1, 'rgba(0,0,0,.18)');
     }
+    r(26, floorY, 6, H - floorY, th.trim);
+    r(26, floorY, 1, H - floorY, 'rgba(255,255,255,.2)');
+    r(W - 32, floorY, 6, H - floorY, th.trim);
+    r(W - 27, floorY, 1, H - floorY, 'rgba(255,255,255,.2)');
 
-    // миска питомца
-    drawRoomBowl(ctx, 222, 116, th);
+    // ---- нижняя стена и дверь ----
+    const bottomY = H - 20;
+    r(0, bottomY, W, 20, th.wallDark);
+    r(0, bottomY, W, 2, th.wallLight);
+    r(0, bottomY - 4, W, 4, th.trim);
+    const dx = doorX * TILE;
+    r(dx + 1, H - 46, 30, 46, '#2a1b14');
+    r(dx + 1, H - 46, 30, 4, th.trim);
+    r(dx - 2, H - 48, 4, 48, th.trim);
+    r(dx + 30, H - 48, 4, 48, th.trim);
+    r(dx + 5, H - 42, 22, 30, 'rgba(126,200,255,.16)');
+    r(dx + 8, H - 40, 16, 6, 'rgba(255,255,255,.12)');
+    r(dx + 3, bottomY - 14, 26, 10, '#c9a24a');
+    r(dx + 5, bottomY - 12, 22, 2, '#8a6a2a');
+    r(dx + 5, bottomY - 8, 22, 2, '#8a6a2a');
 
-    // питомцы хозяина
-    if (pets.length) {
-      pets.forEach((type, i) => {
-        const bob = Math.round(Math.sin(t * 3 + i * 1.4) * 1);
-        const px = 108 + i * 21;
-        const py = 134 + bob;
-        ctx.fillStyle = 'rgba(0,0,0,.22)';
-        ctx.fillRect(px + 2, 150, 12, 3);
-        drawPattern(ctx, SPRITES[type] || SPRITES.cat, PET_COLORS[type] || PET_COLORS.cat, px, py, 2);
-      });
-    }
+    // ---- декор на стене ----
+    for (const d of map.wallDecor) drawHouseWallDecor(ctx, d, th, accent);
 
-    // тёплый отсвет от огня
-    ctx.save();
-    ctx.globalAlpha = 0.08 + 0.03 * Math.sin(t * 6);
-    ctx.fillStyle = '#ffb347';
-    ctx.fillRect(0, WALL_H - 26, W, 26);
-    ctx.restore();
+    // ---- миски питомцев ----
+    for (const b of map.bowls) drawHouseBowl(ctx, b.tx, b.ty, th, accent);
+
+    // ---- мебель (сортировка по глубине) ----
+    const sorted = map.objects.slice().sort((a, b) => (a.ty - b.ty) || (a.tx - b.tx));
+    for (const o of sorted) drawHouseObject(ctx, o, map);
+
+    return canvas;
   }
 
-  window.PixelArt = { renderHouseRoom };
   window.PixelGame = PixelGame;
 })();

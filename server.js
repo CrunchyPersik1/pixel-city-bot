@@ -385,6 +385,7 @@ function houseInfo(plotIndex, owner, viewer) {
   const isOwn = owner.id === viewer.id;
   return {
     plot: plotIndex,
+    mapSeed: plotIndex * 131 + 17,
     level,
     isOwn,
     ownerId: owner.id,

@@ -367,6 +367,7 @@ button { cursor: pointer; }
   text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+body.in-house .toast { top: 178px; }
 
 .secret-modal {
   position: absolute;
@@ -595,22 +596,61 @@ kbd {
 }
 .interior-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
 
-.interior-canvas {
-  display: none;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+/* ---------- Дом на карте: баннер комнаты, сообщения, подсказка ---------- */
+.house-banner {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 27;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 12px;
+  background: rgba(13, 20, 36, .9);
+  border: 2px solid var(--gold-dark);
+  border-radius: 12px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, .35);
+  max-width: calc(100vw - 24px);
 }
-.interior-room.house-mode {
-  height: auto;
-  background: #0d1424;
-  border-color: var(--gold-dark);
-  box-shadow: 4px 4px 0 rgba(0, 0, 0, .35);
+.house-banner-emoji { font-size: 24px; line-height: 1; }
+.house-banner-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.house-banner-text b { font-size: 14px; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+.house-banner-text span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+.house-exit-btn {
+  background: var(--gold);
+  color: #2a1c06;
+  border: 2px solid var(--gold-dark);
+  border-bottom-width: 3px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
 }
-.interior-room.house-mode > div { display: none; }
-.interior-room.house-mode .interior-canvas { display: block; }
+.house-exit-btn:active { transform: translateY(1px); border-bottom-width: 2px; }
+.house-msg {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 27;
+  max-width: min(520px, calc(100vw - 28px));
+  padding: 8px 14px;
+  background: rgba(13, 20, 36, .92);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .3);
+  pointer-events: none;
+}
+.house-msg.gold { border-color: var(--gold); color: var(--gold); }
+.house-msg.blue { border-color: var(--blue); color: var(--blue); }
+.house-msg.warn { border-color: #ff9f6b; color: #ffc9a3; }
+.enter-prompt.prompt-warn { background: #c9b28a; border-color: #8a7650; color: #3a2c14; }
+
 .interior-result {
   display: none;
   padding: 10px 12px;
@@ -845,7 +885,12 @@ kbd {
   }
   .drawer.open { transform: none; }
   .toast { top: 112px; }
+  body.in-house .toast { top: 208px; }
   .enter-prompt { bottom: 196px; }
+  .house-banner { top: 104px; gap: 8px; padding: 6px 8px 6px 10px; }
+  .house-banner-emoji { font-size: 20px; }
+  .house-banner-text b, .house-banner-text span { max-width: 50vw; }
+  .house-msg { top: 164px; font-size: 12px; }
   .admin-stats { grid-template-columns: repeat(3, 1fr); }
   .interior-room { height: 150px; }
 }
