@@ -4,22 +4,13 @@
   const tg = window.Telegram && window.Telegram.WebApp;
   const $ = (id) => document.getElementById(id);
   const PET_EMOJI = { cat: '🐱', dog: '🐶', fox: '🦊', slime: '🟢', dragon: '🐲' };
+  const STRANGE_EMOJI = {
+    duck: '🐤', ram: '🐏', dino: '🦕', star: '⭐', bush: '🌿', sand: '🏜️', grin: '🍄', sunfox: '🦊',
+    frog: '🐸', bubbles: '🫧', worm: '🐛', stump: '🪵', leaf: '🍃', spiky: '🌵', snapper: '🐊', ghost: '🕯️'
+  };
   const TAB_TITLES = { house: 'Мой дом', pets: 'Питомцы', secrets: 'Секреты', promo: 'Промокоды', feed: 'Лента города' };
   const HOUSE_TITLES = ['Деревянная избушка', 'Дом с трубой', 'Двухэтажный дом', 'Особняк с башенкой'];
   const ADMIN_STORE = 'pixel-admin-key';
-  const INTERIOR_THEME = {
-    cafe:    { wall: '#8a4b3a', floorA: '#c98f5e', floorB: '#b57d4e', accent: '#ffcc66' },
-    bakery:  { wall: '#9c6b4a', floorA: '#e0b98a', floorB: '#cfa676', accent: '#ffcc66' },
-    shop:    { wall: '#7a4a5a', floorA: '#d9c7cf', floorB: '#c7b3bd', accent: '#ff92b3' },
-    library: { wall: '#4b3f6b', floorA: '#b08a55', floorB: '#9c7848', accent: '#c39bff' },
-    school:  { wall: '#5a6b4a', floorA: '#c9b27a', floorB: '#b7a068', accent: '#ffd166' },
-    petshop: { wall: '#2f6f7f', floorA: '#8fd3c7', floorB: '#7cc2b6', accent: '#7ee29a' },
-    clinic:  { wall: '#4a7f8f', floorA: '#dfe9ec', floorB: '#cddbdf', accent: '#ff8fa3' },
-    cinema:  { wall: '#3b2f7a', floorA: '#8a2f3a', floorB: '#75252f', accent: '#ffd166' },
-    mall:    { wall: '#5e3a6e', floorA: '#d6c7dd', floorB: '#c4b3cc', accent: '#ffe0ff' },
-    bank:    { wall: '#4a4a52', floorA: '#d8d2c4', floorB: '#c6c0b2', accent: '#ffcc66' },
-    post:    { wall: '#3a5a8a', floorA: '#b9cde0', floorB: '#a7bcd2', accent: '#ffd166' }
-  };
 
   let token = '';
   let self = null;
@@ -34,19 +25,18 @@
   let pollTimer = null;
 
   let nearEntrance = null;
-  let interiorBuilding = null;
-  let interiorTimer = null;
-  let interiorCooldownUntil = 0;
   let currentHouse = null;
   let housePrompt = null;
   let housePromptTimer = null;
   let houseMsgTimer = null;
   let houseCooldownUntil = 0;
+  let puzzle = null;
+  let shopCtx = null;
   let cityHintHtml = '';
-  const HOUSE_HINT_HTML = '<span><kbd>WASD</kbd> / <kbd>стрелки</kbd> — ходить по дому</span>' +
+  const HOUSE_HINT_HTML = '<span><kbd>WASD</kbd> / <kbd>стрелки</kbd> — ходить по комнате</span>' +
     '<span><kbd>Клик</kbd> — подойти к предмету или выйти</span>' +
     '<span><kbd>E</kbd> — действие</span>' +
-    '<span><kbd>Esc</kbd> — выйти на улицу</span>';
+    '<span><kbd>Esc</kbd> — выйти</span>';
 
   let adminKey = '';
   let adminData = null;
@@ -62,7 +52,12 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Ошибка сервера');
+    if (!res.ok) {
+      const err = new Error(data.error || 'Ошибка сервера');
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
     return data;
   }
 
@@ -104,6 +99,7 @@
 
   function renderHUD() {
     $('coins').textContent = self.coins;
+    if ($('rainbow')) $('rainbow').textContent = self.rainbow || 0;
     $('secrets-count').textContent = `${self.secrets}/${city.secrets.length}`;
     $('online-count').textContent = onlineCount;
   }
@@ -168,9 +164,11 @@
         <div class="section-title">Как играть</div>
         <div class="muted">
           ✦ Розовые звёздочки на карте — секреты. Подойди и нажми на них: +30 монет.<br>
-          🚪 Нажми на здание на карте (или кнопку «Войти» рядом с ним) — внутри ждут монеты и подсказки.<br>
-          🏠 Нажми на свой дом — войдёшь внутрь: там можно найти монеты и улучшить дом. В дома соседей можно заходить в гости.<br>
-          🐾 Монеты тратятся на улучшение дома и новых питомцев.<br>
+          🚪 Нажми на любое здание на карте (или кнопку «Войти» рядом с ним) — ты попадёшь внутрь: в кафе, пекарню, школу, зоомагазин, кинотеатр и другие. Подойди к стойке и нажми <kbd>E</kbd>.<br>
+          🏠 Свой дом и дома соседей — это отдельные комнаты: ищи монеты, улучшай дом, гладь питомцев в гостях.<br>
+          🔐 В каждом доме есть потайной люк в полу. Он ведёт в потайную комнату с головоломкой «Погаси огоньки»: чем лучше дом, тем сложнее поле. За решение — 🌈 радужная монета (раз в сутки для каждого дома).<br>
+          🔮 Радужные монеты тратятся в «Лавке чудес» между Маркетом и Библиотекой — там живут странные питомцы.<br>
+          🐾 Обычные монеты тратятся на улучшение дома и питомцев в зоомагазине.<br>
           🎁 Промокоды вводятся во вкладке «Промо».<br>
           👥 Другие игроки видны на карте в реальном времени — город общий.
         </div>
@@ -201,9 +199,26 @@
       </div>`).join('');
   }
 
+  function renderStrangeShopItems() {
+    const owned = new Set(self.strangePets || []);
+    const rainbow = self.rainbow || 0;
+    return Object.entries(city.strange || {}).map(([id, spec]) => {
+      const has = owned.has(id);
+      const can = !has && rainbow >= spec.cost;
+      return `<div class="shop-item strange" title="${escapeHtml(spec.desc || '')}">
+        <div class="shop-emoji">${STRANGE_EMOJI[id] || '✨'}</div>
+        <div class="shop-label">${escapeHtml(spec.label)}</div>
+        <button class="btn rainbow-btn" data-buy-strange="${id}" ${can ? '' : 'disabled'}>${has ? 'Уже есть' : `${spec.cost} 🌈`}</button>
+      </div>`;
+    }).join('');
+  }
+
   function bindShopButtons(container) {
     container.querySelectorAll('[data-buy]').forEach((btn) => {
       btn.addEventListener('click', () => buyPet(btn.dataset.buy));
+    });
+    container.querySelectorAll('[data-buy-strange]').forEach((btn) => {
+      btn.addEventListener('click', () => buyStrange(btn.dataset.buyStrange));
     });
   }
 
@@ -216,7 +231,23 @@
       renderHUD();
       toast(`${data.pet.name} присоединился!`);
       haptic('success');
-      if (interiorBuilding) renderInteriorAction();
+      if (shopCtx) renderShopModal();
+      if (activeTab === 'pets') renderTab();
+    } catch (err) {
+      toastError(err.message);
+    }
+  }
+
+  async function buyStrange(id) {
+    try {
+      const data = await api('/api/strange/buy', { method: 'POST', body: { id } });
+      self.rainbow = data.rainbow;
+      self.strangePets = data.strangePets;
+      game?.setState(city, self);
+      renderHUD();
+      toast(`${data.pet.name} теперь идёт за тобой!`);
+      haptic('success');
+      if (shopCtx) renderShopModal();
       if (activeTab === 'pets') renderTab();
     } catch (err) {
       toastError(err.message);
@@ -236,14 +267,31 @@
       </div>`;
     }).join('');
 
+    const strange = (self.strangePets || []).map((id) => {
+      const spec = (city.strange || {})[id] || { label: id, desc: '' };
+      return `<div class="pet-row strange">
+        <div class="pet-face">${STRANGE_EMOJI[id] || '✨'}</div>
+        <div class="pet-info">
+          <div class="pet-name">${escapeHtml(spec.label)}</div>
+          <div class="pet-type">${escapeHtml(spec.desc || 'Странный питомец')} · идёт за тобой</div>
+        </div>
+        <span class="pet-badge" title="Странный питомец">🌈</span>
+      </div>`;
+    }).join('');
+
     $('tab-content').innerHTML = `
       <div class="section-title">Мои питомцы · ${self.pets.length}/5</div>
       ${pets || '<div class="muted">Пока нет питомцев.</div>'}
-      <div class="section-title" style="margin-top:18px">Магазин</div>
+      <div class="section-title" style="margin-top:18px">Странные питомцы · ${(self.strangePets || []).length}</div>
+      ${strange || '<div class="muted">Пока никого. Странных питомцев продают в «Лавке чудес» на карте за 🌈 радужные монеты.</div>'}
+      <div class="section-title" style="margin-top:18px">Магазин · монеты ◆</div>
       <div class="shop-grid" id="pets-shop">${renderShopItems()}</div>
-      <div class="muted" style="margin-top:12px">Питомцев можно найти и в боте: «Исследовать кафе», «Парк» и другие места, а ещё в Зоомагазине на карте.</div>`;
+      <div class="section-title" style="margin-top:18px">Лавка чудес · радужные монеты 🌈</div>
+      <div class="shop-grid" id="strange-shop">${renderStrangeShopItems()}</div>
+      <div class="muted" style="margin-top:12px">Обычных питомцев можно найти и в боте: «Исследовать кафе», «Парк» и другие места, а ещё в Зоомагазине на карте. Радужные монеты дают за головоломки в потайных комнатах домов.</div>`;
 
     bindShopButtons($('pets-shop'));
+    bindShopButtons($('strange-shop'));
 
     document.querySelectorAll('[data-pet]').forEach((input) => {
       input.addEventListener('change', async () => {
@@ -341,11 +389,14 @@
     const pills = onlinePlayers.length
       ? onlinePlayers.map((p) => `<span class="online-pill"><i></i>${escapeHtml(p.name)}</span>`).join('')
       : '<span class="muted">Пока только ты. Позови друзей!</span>';
-    const items = feed.length ? feed.map((f) => `
-      <div class="feed-item">
+    const items = feed.length ? feed.map((f) => (f.kind === 'puzzle'
+      ? `<div class="feed-item puzzle"><b>${escapeHtml(f.name)}</b> ${escapeHtml(f.text)}
+        <span class="feed-time">${timeAgo(f.at)}</span>
+      </div>`
+      : `<div class="feed-item">
         <b>${escapeHtml(f.name)}</b> нашёл секрет:<br>${escapeHtml(f.text)}
         <span class="feed-time">${timeAgo(f.at)}</span>
-      </div>`).join('') : '<div class="muted">Пока никто не находил секреты. Будь первым!</div>';
+      </div>`)).join('') : '<div class="muted">Пока никто не находил секреты. Будь первым!</div>';
 
     $('tab-content').innerHTML = `
       <div class="card">
@@ -383,13 +434,31 @@
     }
   }
 
-  // ---------- Здания (модалка) и дома (отдельная карта-комната) ----------
+  // ---------- Здания (отдельная карта-комната) и дома (тоже карта-комната) ----------
+  function anyModalOpen() {
+    return ['puzzle-modal', 'shop-modal', 'admin-modal'].some((id) => $(id) && $(id).classList.contains('open'));
+  }
+
+  function syncInputEnabled() {
+    game?.setInputEnabled(!anyModalOpen());
+  }
+
+  function formatSec(sec) {
+    const s = Math.max(0, Math.round(sec));
+    if (s < 60) return `${s} сек.`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m} мин.`;
+    const h = Math.floor(m / 60);
+    const mm = m % 60;
+    return mm ? `${h} ч ${mm} мин` : `${h} ч`;
+  }
+
   function updateEnterPrompt(entrance) {
     if (entrance !== undefined) nearEntrance = entrance;
-    if (game && game.scene === 'house') return;
+    if (game && game.scene !== 'city') return;
     const el = $('enter-prompt');
     if (!el) return;
-    const blocked = $('interior-modal').classList.contains('open') || $('admin-modal').classList.contains('open');
+    const blocked = anyModalOpen();
     if (!nearEntrance || blocked) {
       el.classList.remove('show');
       return;
@@ -401,14 +470,36 @@
 
   async function enterBuilding(id) {
     try {
-      if (!game || game.scene === 'house') return;
+      if (!game || game.scene !== 'city') return;
       const g = game.grid;
       await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
       const data = await api('/api/enter', { method: 'POST', body: { id } });
-      openInterior(data.building, data.interior);
+      openBuildingScene(data.building, data.interior);
     } catch (err) {
       toastError(err.message);
     }
+  }
+
+  function openBuildingScene(building, interior) {
+    if (!game || !building) return;
+    currentHouse = {
+      kind: 'building',
+      id: building.id,
+      type: building.type,
+      name: building.name,
+      emoji: interior.emoji || '🏠',
+      title: interior.title || building.name,
+      desc: interior.desc || '',
+      action: interior.action || {},
+      shop: interior.shop || null,
+      isOwn: true
+    };
+    housePrompt = null;
+    houseCooldownUntil = 0;
+    closeDrawer();
+    game.enterBuildingRoom(building, interior);
+    applySceneUI('building');
+    haptic('success');
   }
 
   // ---- Дома: вход в сцену-комнату на главном канвасе ----
@@ -424,7 +515,7 @@
 
   async function enterHouse(plot) {
     try {
-      if (!game || game.scene === 'house') return;
+      if (!game || game.scene !== 'city') return;
       const g = game.grid;
       await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
       const data = await api('/api/house/enter', { method: 'POST', body: { plot } });
@@ -438,6 +529,7 @@
     if (!house || !game) return;
     currentHouse = house;
     housePrompt = null;
+    houseCooldownUntil = 0;
     closeDrawer();
     game.enterHouse(house);
     applySceneUI('house');
@@ -453,17 +545,32 @@
   }
 
   function applySceneUI(scene) {
-    const inHouse = scene === 'house';
-    document.body.classList.toggle('in-house', inHouse);
-    $('house-banner').hidden = !inHouse;
+    const inRoom = scene !== 'city';
+    document.body.classList.toggle('in-house', inRoom);
+    document.body.classList.toggle('in-secret', scene === 'secret');
+    document.body.classList.toggle('in-building', scene === 'building');
+    $('house-banner').hidden = !inRoom;
     const hint = $('controls-hint');
-    if (hint) hint.innerHTML = inHouse ? HOUSE_HINT_HTML : cityHintHtml;
-    if (inHouse) {
-      if (currentHouse) {
+    if (hint) hint.innerHTML = inRoom ? HOUSE_HINT_HTML : cityHintHtml;
+    if (inRoom) {
+      if (scene === 'secret') {
+        $('house-emoji').textContent = '🔐';
+        $('house-title').textContent = 'Потайная комната';
+        const pz = (currentHouse && currentHouse.puzzle) || {};
+        const ownerPart = currentHouse && !currentHouse.isOwn ? ` · дом ${currentHouse.ownerName || 'соседа'}` : '';
+        $('house-sub').textContent = `Головоломка ${pz.size || 3}×${pz.size || 3} · награда 1 🌈${ownerPart}`;
+        $('house-exit-btn').textContent = '🚪 Назад в дом';
+      } else if (scene === 'building') {
+        $('house-emoji').textContent = (currentHouse && currentHouse.emoji) || '🏠';
+        $('house-title').textContent = (currentHouse && currentHouse.title) || 'Здание';
+        $('house-sub').textContent = 'Внутри · подойди к стойке и нажми E';
+        $('house-exit-btn').textContent = '🚪 На улицу';
+      } else if (currentHouse) {
         $('house-emoji').textContent = currentHouse.emoji || '🏠';
         $('house-title').textContent = currentHouse.title || 'Дом';
         const ownerPart = currentHouse.isOwn ? 'твой дом' : `в гостях · ${currentHouse.ownerName || 'сосед'}`;
         $('house-sub').textContent = `${currentHouse.levelTitle} · ${currentHouse.level} ур. · ${ownerPart}`;
+        $('house-exit-btn').textContent = '🚪 Выйти';
       }
     } else {
       clearInterval(housePromptTimer);
@@ -473,13 +580,18 @@
       $('house-msg').hidden = true;
       $('house-msg').textContent = '';
       $('enter-prompt').classList.remove('show', 'prompt-warn');
+      closePuzzle();
+      closeShop();
+      syncInputEnabled();
       updateEnterPrompt();
     }
   }
 
-  function exitHouse() {
-    if (!game || game.scene !== 'house') return;
-    game.exitHouse();
+  function exitScene() {
+    if (!game || game.scene === 'city') return;
+    if (game.scene === 'house') game.exitHouse();
+    else if (game.scene === 'secret') game.exitSecretRoom();
+    else if (game.scene === 'building') game.exitBuildingRoom();
   }
 
   function showHouseMessage(text, tone) {
@@ -498,7 +610,7 @@
   }
 
   function renderHousePrompt() {
-    if (!game || game.scene !== 'house') return;
+    if (!game || game.scene === 'city') return;
     const el = $('enter-prompt');
     clearInterval(housePromptTimer);
     housePromptTimer = null;
@@ -507,39 +619,83 @@
       return;
     }
     let label = housePrompt.label || '';
+    let sub = housePrompt.sub || '';
+    const startCountdown = (getLeft, onTick, onDone) => {
+      housePromptTimer = setInterval(() => {
+        const left = getLeft();
+        if (left <= 0) {
+          clearInterval(housePromptTimer);
+          housePromptTimer = null;
+          onDone();
+          return;
+        }
+        onTick(left);
+      }, 500);
+    };
     if (housePrompt.kind === 'search') {
       const remain = Math.ceil((houseCooldownUntil - Date.now()) / 1000);
       if (remain > 0) {
         label = `⏳ Поиск монет через ${remain} сек.`;
-        housePromptTimer = setInterval(() => {
-          if (!housePrompt || housePrompt.kind !== 'search') {
-            clearInterval(housePromptTimer);
-            housePromptTimer = null;
-            return;
-          }
-          const left = Math.ceil((houseCooldownUntil - Date.now()) / 1000);
-          if (left <= 0) {
-            clearInterval(housePromptTimer);
-            housePromptTimer = null;
-            renderHousePrompt();
-            return;
-          }
-          $('enter-verb').textContent = `⏳ Поиск монет через ${left} сек.`;
-        }, 500);
+        startCountdown(
+          () => Math.ceil((houseCooldownUntil - Date.now()) / 1000),
+          (left) => {
+            if (housePrompt && housePrompt.kind === 'search') $('enter-verb').textContent = `⏳ Поиск монет через ${left} сек.`;
+          },
+          () => renderHousePrompt()
+        );
       }
+    } else if (housePrompt.kind === 'puzzle' && housePrompt.available === false && housePrompt.until) {
+      const remain = Math.ceil((housePrompt.until - Date.now()) / 1000);
+      if (remain > 0) sub = `· снова через ${formatSec(remain)}`;
+      startCountdown(
+        () => Math.ceil((housePrompt.until - Date.now()) / 1000),
+        (left) => {
+          if (housePrompt && housePrompt.kind === 'puzzle') $('enter-name').textContent = `· снова через ${formatSec(left)}`;
+        },
+        () => {
+          if (currentHouse && currentHouse.puzzle) {
+            currentHouse.puzzle.available = true;
+            currentHouse.puzzle.nextIn = 0;
+          }
+          housePrompt = null;
+          renderHousePrompt();
+        }
+      );
+    } else if (housePrompt.kind === 'action' && houseCooldownUntil > Date.now()) {
+      const remain = Math.ceil((houseCooldownUntil - Date.now()) / 1000);
+      sub = `· через ${remain} сек.`;
+      startCountdown(
+        () => Math.ceil((houseCooldownUntil - Date.now()) / 1000),
+        (left) => {
+          if (housePrompt && housePrompt.kind === 'action') $('enter-name').textContent = `· через ${left} сек.`;
+        },
+        () => renderHousePrompt()
+      );
     }
     $('enter-verb').textContent = label;
-    $('enter-name').textContent = housePrompt.sub || '';
+    $('enter-name').textContent = sub;
     el.classList.add('show');
     el.classList.toggle('prompt-warn', housePrompt.kind === 'upgrade' && housePrompt.affordable === false);
   }
 
   function triggerHousePrompt() {
-    if (!game || game.scene !== 'house' || !currentHouse || !housePrompt) return;
-    if (housePrompt.kind === 'exit') return exitHouse();
-    if (housePrompt.kind === 'search') return doHouseSearch();
-    if (housePrompt.kind === 'pets') return doHouseVisit();
-    if (housePrompt.kind === 'upgrade') return tryUpgradeHouse();
+    if (!game || game.scene === 'city' || !currentHouse || !housePrompt) return;
+    if (anyModalOpen()) return;
+    const scene = game.scene;
+    if (housePrompt.kind === 'exit') {
+      if (scene === 'secret') return game.exitSecretRoom();
+      return exitScene();
+    }
+    if (scene === 'house') {
+      if (housePrompt.kind === 'search') return doHouseSearch();
+      if (housePrompt.kind === 'pets') return doHouseVisit();
+      if (housePrompt.kind === 'upgrade') return tryUpgradeHouse();
+      if (housePrompt.kind === 'secret') return enterSecretRoom();
+    } else if (scene === 'secret') {
+      if (housePrompt.kind === 'puzzle') return triggerPuzzle();
+    } else if (scene === 'building') {
+      if (housePrompt.kind === 'action') return triggerBuildingAction();
+    }
   }
 
   function tryUpgradeHouse() {
@@ -614,132 +770,289 @@
   }
 
   function handleHouseInteract(kind) {
-    if (!game || game.scene !== 'house') return;
-    if (kind === 'exit') return exitHouse();
-    if (kind === 'search') return doHouseSearch();
-    if (kind === 'pets') return doHouseVisit();
-    if (kind === 'upgrade') return tryUpgradeHouse();
+    if (!game || game.scene === 'city') return;
+    const scene = game.scene;
+    if (kind === 'exit') {
+      if (scene === 'secret') return game.exitSecretRoom();
+      return exitScene();
+    }
+    if (scene === 'house') {
+      if (kind === 'search') return doHouseSearch();
+      if (kind === 'pets') return doHouseVisit();
+      if (kind === 'upgrade') return tryUpgradeHouse();
+      if (kind === 'secret') return enterSecretRoom();
+    } else if (scene === 'secret') {
+      if (kind === 'puzzle') return triggerPuzzle();
+    } else if (scene === 'building') {
+      if (kind === 'action') return triggerBuildingAction();
+    }
   }
 
-  // ---- Здания: модалка с CSS-комнатой ----
-  function openInterior(building, interior) {
-    interiorBuilding = { building, interior };
-    const room = $('interior-room');
-    const theme = INTERIOR_THEME[building.type] || INTERIOR_THEME.cafe;
-    room.style.setProperty('--wall', theme.wall);
-    room.style.setProperty('--floor-a', theme.floorA);
-    room.style.setProperty('--floor-b', theme.floorB);
-    room.style.setProperty('--accent', theme.accent);
-    $('interior-emoji').textContent = interior.emoji || '🏠';
-    $('room-prop').textContent = interior.emoji || '🏠';
-    $('interior-title').textContent = interior.title || building.name;
-    $('interior-sub').textContent = 'Ты внутри · выйди, чтобы продолжить прогулку';
-    $('interior-desc').textContent = interior.desc || '';
-    const res = $('interior-result');
-    res.textContent = '';
-    res.className = 'interior-result';
-    $('interior-modal').classList.add('open');
-    $('enter-prompt').classList.remove('show');
-    closeDrawer();
-    game?.setInputEnabled(false);
-    stopInteriorCooldown();
-    renderInteriorAction();
+  // ---- Потайная комната и головоломка «Погаси огоньки» ----
+  function enterSecretRoom() {
+    if (!game || game.scene !== 'house') return;
+    game.enterSecretRoom();
     haptic('success');
   }
 
-  function renderInteriorAction() {
-    if (!interiorBuilding) return;
-    const btn = $('interior-action');
-    const shopBox = $('interior-shop');
-    const action = interiorBuilding.interior.action || {};
-    if (action.kind === 'shop') {
-      btn.style.display = 'none';
-      shopBox.innerHTML = `<div class="section-title">Питомцы в продаже</div><div class="shop-grid">${renderShopItems()}</div>`;
-      bindShopButtons(shopBox);
-    } else {
-      shopBox.innerHTML = '';
-      btn.style.display = '';
-      btn.disabled = false;
-      btn.textContent = action.label || 'Осмотреться';
-      const remain = Math.ceil((interiorCooldownUntil - Date.now()) / 1000);
-      if (remain > 0) startInteriorCooldown();
+  function triggerPuzzle() {
+    if (!game || game.scene !== 'secret' || !currentHouse) return;
+    if (housePrompt && housePrompt.kind === 'puzzle' && housePrompt.available === false) {
+      const left = housePrompt.until ? Math.max(0, Math.ceil((housePrompt.until - Date.now()) / 1000)) : 0;
+      toast(left > 0 ? `Головоломка уже разгадана. Возвращайся через ${formatSec(left)}.` : 'Головоломка уже разгадана.');
+      return;
     }
+    startPuzzle();
   }
 
-  function showInteriorResult(text, tone) {
-    const res = $('interior-result');
-    res.textContent = text;
-    res.className = `interior-result show ${tone || 'gold'}`;
-  }
-
-  function stopInteriorCooldown() {
-    if (interiorTimer) clearInterval(interiorTimer);
-    interiorTimer = null;
-  }
-
-  function actionContext() {
-    if (interiorBuilding) {
-      return { action: interiorBuilding.interior.action || {}, until: () => interiorCooldownUntil };
-    }
-    return null;
-  }
-
-  function startInteriorCooldown() {
-    stopInteriorCooldown();
-    const tick = () => {
-      const ctx = actionContext();
-      if (!ctx) return stopInteriorCooldown();
-      if (ctx.action.kind === 'shop' || ctx.action.kind === 'visit') return stopInteriorCooldown();
-      const btn = $('interior-action');
-      const left = Math.ceil((ctx.until() - Date.now()) / 1000);
-      if (left <= 0) {
-        stopInteriorCooldown();
-        btn.disabled = false;
-        btn.textContent = ctx.action.label || 'Осмотреться';
-        return;
-      }
-      btn.disabled = true;
-      btn.textContent = `⏳ Подожди ${left} сек.`;
-    };
-    tick();
-    interiorTimer = setInterval(tick, 500);
-  }
-
-  async function doInteriorAction() {
-    if (!interiorBuilding) return;
-    const btn = $('interior-action');
-    btn.disabled = true;
+  async function startPuzzle() {
+    if (!currentHouse || typeof currentHouse.plot !== 'number') return;
     try {
-      const g = game.grid;
-      await api('/api/move', { method: 'POST', body: { x: g.x, y: g.y } }).catch(() => {});
-      const data = await api('/api/interior/action', { method: 'POST', body: { id: interiorBuilding.building.id } });
-      if (typeof data.coins === 'number') self.coins = data.coins;
-      renderHUD();
-      showInteriorResult(data.text, data.kind === 'coins' ? 'gold' : 'blue');
+      const data = await api('/api/house/puzzle/start', { method: 'POST', body: { plot: currentHouse.plot } });
+      const p = data.puzzle;
+      puzzle = {
+        id: p.id,
+        plot: p.plot,
+        level: p.level,
+        size: p.size,
+        presses: p.presses,
+        board: p.board.slice(),
+        initial: p.board.slice(),
+        moves: [],
+        reward: p.reward || 1,
+        busy: false,
+        solved: false
+      };
+      renderPuzzle();
+      $('puzzle-modal').classList.add('open');
+      syncInputEnabled();
       haptic('success');
-      interiorCooldownUntil = Date.now() + 15000;
-      startInteriorCooldown();
     } catch (err) {
-      const m = /Подожди (\d+)/.exec(err.message);
-      if (m) {
-        interiorCooldownUntil = Date.now() + Number(m[1]) * 1000;
-        showInteriorResult(err.message, 'warn');
-        startInteriorCooldown();
+      if (err.data && typeof err.data.cooldown === 'number' && currentHouse.puzzle) {
+        currentHouse.puzzle.available = false;
+        currentHouse.puzzle.nextIn = err.data.cooldown;
+        if (housePrompt && housePrompt.kind === 'puzzle') {
+          housePrompt.available = false;
+          housePrompt.until = Date.now() + err.data.cooldown * 1000;
+          housePrompt.key = 'puzzle:0';
+          housePrompt.label = '⏳ Головоломка';
+          renderHousePrompt();
+        }
+      }
+      toastError(err.message);
+    }
+  }
+
+  function toggleLocalLights(board, size, idx) {
+    const x = idx % size;
+    const y = Math.floor(idx / size);
+    const flip = (xx, yy) => {
+      if (xx >= 0 && yy >= 0 && xx < size && yy < size) board[yy * size + xx] ^= 1;
+    };
+    flip(x, y);
+    flip(x - 1, y);
+    flip(x + 1, y);
+    flip(x, y - 1);
+    flip(x, y + 1);
+  }
+
+  function renderPuzzle() {
+    if (!puzzle) return;
+    const { size, board } = puzzle;
+    $('puzzle-title').textContent = `🧩 Погаси огоньки · ${size}×${size}`;
+    $('puzzle-sub').textContent = `Нажми на огонёк — он и соседи по клетке поменяют состояние. Погаси все огоньки и получишь ${puzzle.reward || 1} 🌈 радужную монету.`;
+    const grid = $('puzzle-grid');
+    grid.style.setProperty('--n', size);
+    grid.innerHTML = board.map((v, i) => `<button class="puzzle-cell${v ? ' on' : ''}" data-cell="${i}" aria-label="клетка ${i + 1}"></button>`).join('');
+    grid.querySelectorAll('[data-cell]').forEach((btn) => {
+      btn.addEventListener('click', () => pressPuzzleCell(Number(btn.dataset.cell)));
+    });
+    const lit = board.reduce((sum, v) => sum + (v ? 1 : 0), 0);
+    $('puzzle-status').textContent = lit === 0
+      ? 'Все огоньки погасли!'
+      : `Горит огоньков: ${lit} · ходов: ${puzzle.moves.length}`;
+  }
+
+  function pressPuzzleCell(idx) {
+    if (!puzzle || puzzle.busy || puzzle.solved) return;
+    toggleLocalLights(puzzle.board, puzzle.size, idx);
+    puzzle.moves.push(idx);
+    try { tg?.HapticFeedback?.selectionChanged?.(); } catch { /* ignored */ }
+    renderPuzzle();
+    if (puzzle.board.every((v) => v === 0)) solvePuzzle();
+  }
+
+  function resetPuzzle() {
+    if (!puzzle || puzzle.solved) return;
+    puzzle.board = puzzle.initial.slice();
+    puzzle.moves = [];
+    renderPuzzle();
+  }
+
+  async function solvePuzzle() {
+    if (!puzzle || puzzle.busy || puzzle.solved) return;
+    puzzle.busy = true;
+    $('puzzle-status').textContent = 'Проверяем огоньки...';
+    try {
+      const data = await api('/api/house/puzzle/solve', {
+        method: 'POST',
+        body: { plot: puzzle.plot, id: puzzle.id, moves: puzzle.moves.slice() }
+      });
+      puzzle.busy = false;
+      puzzle.solved = true;
+      if (typeof data.rainbow === 'number') self.rainbow = data.rainbow;
+      if (currentHouse && currentHouse.puzzle) {
+        currentHouse.puzzle.available = false;
+        currentHouse.puzzle.nextIn = (city.puzzle && city.puzzle.cooldown) || 86400;
+      }
+      housePrompt = null;
+      closePuzzle();
+      renderHUD();
+      showHouseMessage(data.text || 'Ты получаешь 🌈 радужную монету!', 'rainbow');
+      toast('+1 🌈 радужная монета!');
+      haptic('success');
+      if (activeTab) renderTab();
+    } catch (err) {
+      if (!puzzle) return;
+      puzzle.busy = false;
+      if (err.data && Array.isArray(err.data.board)) {
+        puzzle.board = err.data.board.slice();
+        puzzle.moves = [];
+        renderPuzzle();
+        toastError(err.message);
+      } else if (/устарела/i.test(err.message)) {
+        closePuzzle();
+        toastError(err.message);
+      } else if (err.data && typeof err.data.cooldown === 'number') {
+        if (currentHouse && currentHouse.puzzle) {
+          currentHouse.puzzle.available = false;
+          currentHouse.puzzle.nextIn = err.data.cooldown;
+        }
+        housePrompt = null;
+        closePuzzle();
+        toastError(err.message);
       } else {
-        btn.disabled = false;
+        renderPuzzle();
         toastError(err.message);
       }
     }
   }
 
-  function closeInterior() {
-    if (!$('interior-modal').classList.contains('open')) return;
-    $('interior-modal').classList.remove('open');
-    interiorBuilding = null;
-    stopInteriorCooldown();
-    $('interior-shop').innerHTML = '';
-    game?.setInputEnabled(true);
-    updateEnterPrompt();
+  function closePuzzle() {
+    if (!$('puzzle-modal').classList.contains('open')) {
+      puzzle = null;
+      return;
+    }
+    $('puzzle-modal').classList.remove('open');
+    puzzle = null;
+    syncInputEnabled();
+    if (game && game.scene !== 'city') renderHousePrompt();
+    else updateEnterPrompt();
+  }
+
+  // ---- Магазин: зоомагазин (монеты ◆) и Лавка чудес (радужные монеты 🌈) ----
+  function openShop(kind) {
+    shopCtx = { kind: kind === 'oddshop' ? 'oddshop' : 'petshop' };
+    renderShopModal();
+    $('shop-modal').classList.add('open');
+    syncInputEnabled();
+    haptic('success');
+  }
+
+  function closeShop() {
+    if (!$('shop-modal').classList.contains('open')) {
+      shopCtx = null;
+      return;
+    }
+    $('shop-modal').classList.remove('open');
+    shopCtx = null;
+    syncInputEnabled();
+    if (game && game.scene !== 'city') renderHousePrompt();
+    else updateEnterPrompt();
+  }
+
+  function renderShopModal() {
+    if (!shopCtx) return;
+    const card = document.querySelector('#shop-modal .shop-card');
+    const list = $('shop-list');
+    if (shopCtx.kind === 'oddshop') {
+      card.classList.add('strange');
+      $('shop-title').textContent = '🔮 Лавка чудес';
+      $('shop-sub').textContent = `Странные питомцы за радужные монеты · у тебя ${self.rainbow || 0} 🌈`;
+      const owned = new Set(self.strangePets || []);
+      list.innerHTML = Object.entries(city.strange || {}).map(([id, spec]) => {
+        const has = owned.has(id);
+        const can = !has && (self.rainbow || 0) >= spec.cost;
+        return `<div class="shop-row${has ? ' owned' : ''}">
+          <div class="shop-row-face">${STRANGE_EMOJI[id] || '✨'}</div>
+          <div class="shop-row-info">
+            <b>${escapeHtml(spec.label)}</b>
+            <span>${escapeHtml(spec.desc || '')}</span>
+          </div>
+          <button class="btn rainbow-btn" data-shop-buy-strange="${id}" ${can ? '' : 'disabled'}>${has ? 'Уже есть' : `${spec.cost} 🌈`}</button>
+        </div>`;
+      }).join('') || '<div class="muted">Лавка пока пуста.</div>';
+      list.querySelectorAll('[data-shop-buy-strange]').forEach((btn) => {
+        btn.addEventListener('click', () => buyStrange(btn.dataset.shopBuyStrange));
+      });
+    } else {
+      card.classList.remove('strange');
+      $('shop-title').textContent = '🐾 Зоомагазин';
+      $('shop-sub').textContent = `Обычные питомцы за монеты · у тебя ${self.coins} ◆ · питомцев ${self.pets.length}/5`;
+      list.innerHTML = Object.entries(city.shop || {}).map(([type, spec]) => {
+        const can = self.coins >= spec.cost && self.pets.length < 5;
+        return `<div class="shop-row">
+          <div class="shop-row-face">${PET_EMOJI[type] || '🐾'}</div>
+          <div class="shop-row-info">
+            <b>${escapeHtml(spec.label)}</b>
+            <span>${spec.cost} ◆ · идёт за тобой по городу и комнатам</span>
+          </div>
+          <button class="btn" data-shop-buy="${type}" ${can ? '' : 'disabled'}>${spec.cost} ◆</button>
+        </div>`;
+      }).join('') || '<div class="muted">Питомцев пока нет в продаже.</div>';
+      list.querySelectorAll('[data-shop-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => buyPet(btn.dataset.shopBuy));
+      });
+    }
+  }
+
+  // ---- Действия внутри зданий ----
+  function triggerBuildingAction() {
+    if (!game || game.scene !== 'building' || !currentHouse) return;
+    const action = currentHouse.action || {};
+    if (action.kind === 'shop') return openShop('petshop');
+    if (action.kind === 'strange') return openShop('oddshop');
+    return doBuildingAction();
+  }
+
+  async function doBuildingAction() {
+    if (!currentHouse || currentHouse.kind !== 'building') return;
+    const action = currentHouse.action || {};
+    const remain = Math.ceil((houseCooldownUntil - Date.now()) / 1000);
+    if (remain > 0) {
+      toast(`Подожди ${remain} сек.`);
+      return;
+    }
+    try {
+      const data = await api('/api/interior/action', { method: 'POST', body: { id: currentHouse.id } });
+      if (typeof data.coins === 'number') {
+        self.coins = data.coins;
+        renderHUD();
+      }
+      showHouseMessage(data.text, data.kind === 'coins' ? 'gold' : 'blue');
+      haptic('success');
+      houseCooldownUntil = Date.now() + (Number(action.cooldown) || 15) * 1000;
+      renderHousePrompt();
+    } catch (err) {
+      const m = /Подожди (\d+)/.exec(err.message);
+      if (m) {
+        houseCooldownUntil = Date.now() + Number(m[1]) * 1000;
+        showHouseMessage(err.message, 'warn');
+        renderHousePrompt();
+      } else {
+        toastError(err.message);
+      }
+    }
   }
 
   // ---------- Админ-панель ----------
@@ -772,8 +1085,8 @@
   function closeAdmin() {
     if (!$('admin-modal').classList.contains('open')) return;
     $('admin-modal').classList.remove('open');
-    if (!$('interior-modal').classList.contains('open')) game?.setInputEnabled(true);
-    if (game && game.scene === 'house') renderHousePrompt();
+    syncInputEnabled();
+    if (game && game.scene !== 'city') renderHousePrompt();
     else updateEnterPrompt();
   }
 
@@ -845,7 +1158,7 @@
         <div class="admin-user-info">
           <div><b>${escapeHtml(u.name)}</b>${u.online ? '<span class="online-dot" title="онлайн"></span>' : ''}</div>
           <div class="muted mono">${escapeHtml(u.id)} · 🏠${u.houseLevel} · 🐾${u.pets} · ✦${u.secrets}</div>
-          <div class="muted">${timeAgo(u.lastSeen)}</div>
+          <div class="muted">🌈 ${u.rainbow || 0} · странных питомцев: ${u.strange || 0} · ${timeAgo(u.lastSeen)}</div>
         </div>
         <div class="admin-user-coins">
           <span class="gold mono" data-coins-for="${escapeHtml(u.id)}">${u.coins} ◆</span>
@@ -860,6 +1173,7 @@
         <div class="admin-stat"><b>${s.users}</b><span>игроков</span></div>
         <div class="admin-stat"><b>${s.online}</b><span>онлайн</span></div>
         <div class="admin-stat"><b>${s.coins}</b><span>монет</span></div>
+        <div class="admin-stat"><b>${s.rainbow || 0}</b><span>🌈 монет</span></div>
         <div class="admin-stat"><b>${s.secrets}</b><span>секретов</span></div>
         <div class="admin-stat"><b>${s.promos}</b><span>промокодов</span></div>
       </div>
@@ -1091,7 +1405,7 @@
     document.addEventListener('fullscreenchange', updateFullscreenIcon);
 
     $('enter-prompt').addEventListener('click', () => {
-      if (game && game.scene === 'house') {
+      if (game && game.scene !== 'city') {
         triggerHousePrompt();
         return;
       }
@@ -1099,13 +1413,17 @@
       if (nearEntrance.kind === 'house') enterHouse(nearEntrance.plot);
       else enterBuilding(nearEntrance.id);
     });
-    $('house-exit-btn').addEventListener('click', exitHouse);
+    $('house-exit-btn').addEventListener('click', exitScene);
 
-    $('interior-close').addEventListener('click', closeInterior);
-    $('interior-exit').addEventListener('click', closeInterior);
-    $('interior-action').addEventListener('click', () => doInteriorAction());
-    $('interior-modal').addEventListener('click', (e) => {
-      if (e.target === $('interior-modal')) closeInterior();
+    $('puzzle-close').addEventListener('click', () => closePuzzle());
+    $('puzzle-exit').addEventListener('click', () => closePuzzle());
+    $('puzzle-reset').addEventListener('click', resetPuzzle);
+    $('puzzle-modal').addEventListener('click', (e) => {
+      if (e.target === $('puzzle-modal')) closePuzzle();
+    });
+    $('shop-close').addEventListener('click', closeShop);
+    $('shop-modal').addEventListener('click', (e) => {
+      if (e.target === $('shop-modal')) closeShop();
     });
 
     $('admin-btn').addEventListener('click', openAdmin);
@@ -1129,19 +1447,28 @@
         return;
       }
       if (e.code === 'KeyF') toggleFullscreen();
-      if (e.code === 'KeyE' && game && game.scene === 'house') {
+      if (e.code === 'KeyE' && game && game.scene !== 'city') {
+        if (anyModalOpen()) return;
         e.preventDefault();
         triggerHousePrompt();
         return;
       }
       if (e.code === 'Escape') {
-        if (game && game.scene === 'house') {
+        if ($('puzzle-modal').classList.contains('open')) {
+          closePuzzle();
+          return;
+        }
+        if ($('shop-modal').classList.contains('open')) {
+          closeShop();
+          return;
+        }
+        if (game && game.scene !== 'city') {
           if (activeTab) closeDrawer();
-          else exitHouse();
+          else if (game.scene === 'secret') game.exitSecretRoom();
+          else exitScene();
           return;
         }
         $('secret-modal').classList.remove('open');
-        closeInterior();
         closeAdmin();
         closeDrawer();
       }
@@ -1187,6 +1514,7 @@
         if (scene === 'city') {
           currentHouse = null;
           housePrompt = null;
+          houseCooldownUntil = 0;
         }
         applySceneUI(scene);
       },

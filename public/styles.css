@@ -132,6 +132,7 @@ button { cursor: pointer; }
 .chip i { font-style: normal; font-size: 14px; }
 .chip .coin { color: var(--gold); }
 .chip .secret { color: var(--pink); }
+.chip .rainbow { filter: drop-shadow(0 0 4px rgba(201, 162, 255, .65)); }
 .chip .dot {
   width: 8px;
   height: 8px;
@@ -488,8 +489,8 @@ kbd {
 .enter-prompt.show { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
 .enter-prompt:active { transform: translateX(-50%) translateY(2px); border-bottom-width: 2px; }
 
-/* ---------- Interior modal ---------- */
-.interior-modal, .admin-modal {
+/* ---------- Модалки: головоломка, магазин, админка ---------- */
+.puzzle-modal, .shop-modal, .admin-modal {
   position: absolute;
   inset: 0;
   display: none;
@@ -498,9 +499,83 @@ kbd {
   z-index: 52;
   padding: 16px;
 }
-.interior-modal.open, .admin-modal.open { display: grid; }
+.puzzle-modal.open, .shop-modal.open, .admin-modal.open { display: grid; }
 
-.interior-card {
+/* --- Головоломка потайной комнаты --- */
+.puzzle-card {
+  width: min(420px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1a1433 0%, #120e24 100%);
+  border: 3px solid #6b5a9a;
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, .5), 0 0 32px rgba(201, 162, 255, .18) inset;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.puzzle-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.puzzle-title {
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: #c9a2ff;
+}
+.puzzle-sub { color: #b9a9dd; font-size: 12px; line-height: 1.5; }
+.puzzle-grid {
+  --n: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 8px;
+  width: min(300px, 100%);
+  margin: 4px auto;
+  padding: 10px;
+  background: #0d0a1a;
+  border: 2px solid #3d3760;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, .6);
+}
+.puzzle-cell {
+  aspect-ratio: 1 / 1;
+  border: 2px solid #3d3760;
+  border-bottom-width: 4px;
+  background: #241f3a;
+  position: relative;
+  padding: 0;
+  transition: transform .06s, background .12s, box-shadow .12s;
+}
+.puzzle-cell::after {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  background: #3a3358;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .35);
+}
+.puzzle-cell.on {
+  background: #4a2f7a;
+  border-color: #8a6ad6;
+  box-shadow: 0 0 14px rgba(201, 162, 255, .55), inset 0 0 12px rgba(255, 209, 102, .35);
+}
+.puzzle-cell.on::after {
+  inset: 18%;
+  background: radial-gradient(circle at 38% 32%, #fff7d6 0%, #ffd166 38%, #ff9f6b 72%, #ff6b6b 100%);
+  box-shadow: 0 0 14px rgba(255, 209, 102, .85);
+}
+.puzzle-cell:active { transform: translateY(2px); border-bottom-width: 2px; }
+.puzzle-status {
+  text-align: center;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd166;
+  min-height: 16px;
+}
+.puzzle-actions { display: flex; gap: 8px; }
+.puzzle-actions .btn { flex: 1; }
+#puzzle-reset { background: #2a2244; border-color: #55449a; color: #d9ccff; }
+
+/* --- Магазин (зоомагазин и Лавка чудес) --- */
+.shop-card {
   width: min(520px, 100%);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
@@ -512,89 +587,49 @@ kbd {
   flex-direction: column;
   gap: 12px;
 }
-.interior-head { display: flex; align-items: center; gap: 12px; }
-.interior-emoji {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  font-size: 26px;
-  background: var(--panel-2);
-  border: 2px solid var(--line);
-  flex-shrink: 0;
-}
-.interior-head-text { flex: 1; min-width: 0; }
-.interior-title {
+.shop-card.strange { border-color: #8a6ad6; background: linear-gradient(180deg, #1c1535 0%, #120e24 100%); }
+.shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shop-head-text { min-width: 0; }
+.shop-title {
   font-family: "Courier New", monospace;
   font-weight: 800;
   font-size: 16px;
   letter-spacing: 1px;
   color: var(--gold);
 }
-.interior-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
-
-.interior-room {
-  --wall: #4b3f6b;
-  --floor-a: #b08a55;
-  --floor-b: #9c7848;
-  --accent: #ffcc66;
-  position: relative;
-  height: 190px;
-  overflow: hidden;
+.shop-card.strange .shop-title { color: #c9a2ff; }
+.shop-sub { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.shop-list { display: flex; flex-direction: column; gap: 8px; }
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-2);
   border: 2px solid var(--line);
-  background: var(--wall);
+  padding: 8px 10px;
+}
+.shop-card.strange .shop-row { background: #211a3d; border-color: #4d3a7a; }
+.shop-row.owned { opacity: .62; }
+.shop-row-face {
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: #101a2b;
+  border: 2px solid var(--line);
 }
-.interior-room .room-floor {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 42%;
-  background: repeating-conic-gradient(var(--floor-a) 0% 25%, var(--floor-b) 0% 50%) 0 0 / 32px 32px;
-  border-top: 4px solid rgba(0, 0, 0, .25);
+.shop-card.strange .shop-row-face { background: #150f2b; border-color: #55449a; }
+.shop-row-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.shop-row-info b { font-size: 13px; color: var(--text); }
+.shop-row-info span { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.shop-row .btn { width: auto; min-width: 78px; padding: 8px 10px; font-size: 12px; white-space: nowrap; }
+.btn.rainbow-btn {
+  background: linear-gradient(135deg, #c9a2ff 0%, #7ec8ff 50%, #ff92b3 100%);
+  color: #1a102e;
+  border-color: #6b5a9a;
 }
-.interior-room .room-window {
-  position: absolute;
-  top: 22px;
-  width: 64px;
-  height: 46px;
-  background: linear-gradient(#8fd0ff, #5aa7e0);
-  border: 4px solid #2a2233;
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .18);
-}
-.interior-room .room-window.w1 { left: 9%; }
-.interior-room .room-window.w2 { right: 9%; }
-.interior-room .room-shelf {
-  position: absolute;
-  left: 6%;
-  bottom: 42%;
-  width: 24%;
-  height: 12px;
-  background: #6b4a30;
-  box-shadow: 0 -16px 0 #7d583a, 0 -32px 0 #6b4a30;
-  opacity: .92;
-}
-.interior-room .room-counter {
-  position: absolute;
-  right: 8%;
-  bottom: 34%;
-  width: 30%;
-  height: 44px;
-  background: var(--accent);
-  border: 3px solid rgba(0, 0, 0, .35);
-  box-shadow: inset 0 6px 0 rgba(255, 255, 255, .25), inset 0 -8px 0 rgba(0, 0, 0, .18);
-}
-.interior-room .room-prop {
-  position: absolute;
-  left: 50%;
-  bottom: 26%;
-  transform: translateX(-50%);
-  font-size: 56px;
-  line-height: 1;
-  filter: drop-shadow(4px 6px 0 rgba(0, 0, 0, .35));
-}
-.interior-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
 
 /* ---------- Дом на карте: баннер комнаты, сообщения, подсказка ---------- */
 .house-banner {
@@ -649,22 +684,19 @@ kbd {
 .house-msg.gold { border-color: var(--gold); color: var(--gold); }
 .house-msg.blue { border-color: var(--blue); color: var(--blue); }
 .house-msg.warn { border-color: #ff9f6b; color: #ffc9a3; }
+.house-msg.rainbow { border-color: #c9a2ff; color: #e6d4ff; }
 .enter-prompt.prompt-warn { background: #c9b28a; border-color: #8a7650; color: #3a2c14; }
+body.in-secret .house-banner { border-color: #8a6ad6; box-shadow: 0 5px 0 rgba(0, 0, 0, .35), 0 0 18px rgba(201, 162, 255, .28); }
+body.in-secret .house-banner-text b { color: #c9a2ff; }
+body.in-secret .house-exit-btn { background: #c9a2ff; border-color: #6b5a9a; color: #1a102e; }
+body.in-building .house-banner { border-color: #4a8fc9; }
+body.in-building .house-banner-text b { color: var(--blue); }
+body.in-building .house-exit-btn { background: var(--blue); border-color: #4a8fc9; color: #0c2136; }
 
-.interior-result {
-  display: none;
-  padding: 10px 12px;
-  border-left: 3px solid var(--gold);
-  background: var(--panel-2);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.interior-result.show { display: block; }
-.interior-result.gold { border-left-color: var(--gold); color: var(--gold); }
-.interior-result.blue { border-left-color: var(--blue); color: var(--blue); }
-.interior-result.warn { border-left-color: var(--pink); color: var(--pink); }
-#interior-shop .section-title { margin-top: 2px; }
-#interior-shop .shop-item { background: var(--panel); }
+.pet-row.strange { background: #211a3d; border-color: #4d3a7a; }
+.pet-row.strange .pet-face { background: #150f2b; border-color: #55449a; }
+.pet-badge { font-size: 16px; flex-shrink: 0; }
+.shop-item.strange { background: #211a3d; border-color: #4d3a7a; }
 
 /* ---------- Promo tab ---------- */
 .promo-form { display: flex; gap: 8px; }
@@ -892,5 +924,8 @@ kbd {
   .house-banner-text b, .house-banner-text span { max-width: 50vw; }
   .house-msg { top: 164px; font-size: 12px; }
   .admin-stats { grid-template-columns: repeat(3, 1fr); }
-  .interior-room { height: 150px; }
+  .puzzle-card, .shop-card { padding: 12px; }
+  .puzzle-grid { width: min(260px, 100%); gap: 6px; padding: 8px; }
+  .shop-row-face { width: 34px; height: 34px; font-size: 19px; }
+  .shop-row .btn { min-width: 66px; padding: 7px 8px; font-size: 11px; }
 }

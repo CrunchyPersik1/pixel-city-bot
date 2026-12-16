@@ -20,6 +20,7 @@
           </div>
           <div class="chips">
             <span class="chip" title="Монеты"><i class="coin">◆</i><b id="coins">0</b></span>
+            <span class="chip" title="Радужные монеты"><i class="rainbow">🌈</i><b id="rainbow">0</b></span>
             <span class="chip" title="Найдено секретов"><i class="secret">✦</i><b id="secrets-count">0/12</b></span>
             <span class="chip chip-online" title="Игроков онлайн"><i class="dot"></i><b id="online-count">1</b><span class="chip-label">онлайн</span></span>
           </div>
@@ -81,29 +82,32 @@
         </div>
       </div>
 
-      <div class="interior-modal" id="interior-modal">
-        <div class="interior-card">
-          <div class="interior-head">
-            <div class="interior-emoji" id="interior-emoji">🏠</div>
-            <div class="interior-head-text">
-              <div class="interior-title" id="interior-title">Здание</div>
-              <div class="interior-sub" id="interior-sub">Ты внутри · выйди, чтобы продолжить прогулку</div>
+      <div class="puzzle-modal" id="puzzle-modal">
+        <div class="puzzle-card">
+          <div class="puzzle-head">
+            <div class="puzzle-title" id="puzzle-title">🧩 Погаси огоньки</div>
+            <button class="icon-btn" id="puzzle-close" title="Закрыть">✕</button>
+          </div>
+          <div class="puzzle-sub" id="puzzle-sub">Нажми на огонёк, чтобы погасить его и соседей. Погаси все — получишь 🌈 радужную монету.</div>
+          <div class="puzzle-grid" id="puzzle-grid"></div>
+          <div class="puzzle-status" id="puzzle-status"></div>
+          <div class="puzzle-actions">
+            <button class="btn" id="puzzle-reset">↺ Заново</button>
+            <button class="btn primary" id="puzzle-exit">Закрыть</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="shop-modal" id="shop-modal">
+        <div class="shop-card">
+          <div class="shop-head">
+            <div class="shop-head-text">
+              <div class="shop-title" id="shop-title">Магазин</div>
+              <div class="shop-sub" id="shop-sub"></div>
             </div>
-            <button class="icon-btn" id="interior-close" title="Выйти">✕</button>
+            <button class="icon-btn" id="shop-close" title="Закрыть">✕</button>
           </div>
-          <div class="interior-room" id="interior-room">
-            <div class="room-window w1"></div>
-            <div class="room-window w2"></div>
-            <div class="room-shelf"></div>
-            <div class="room-counter"></div>
-            <div class="room-prop" id="room-prop">🏠</div>
-            <div class="room-floor"></div>
-          </div>
-          <p class="interior-desc" id="interior-desc"></p>
-          <div class="interior-result" id="interior-result"></div>
-          <button class="btn primary" id="interior-action">Осмотреться</button>
-          <div id="interior-shop"></div>
-          <button class="btn" id="interior-exit">🚪 Выйти на улицу</button>
+          <div class="shop-list" id="shop-list"></div>
         </div>
       </div>
 

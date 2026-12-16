@@ -40,6 +40,7 @@
     bank:      { wall: '#d8d2c4', wall2: '#c2bcae', roof: '#5c5a52', sign: '#ffcc66', awning: null },
     post:      { wall: '#a9c9e8', wall2: '#8fb3d6', roof: '#3a5a8a', sign: '#ffd166', awning: ['#3a5a8a', '#ffffff'] },
     school:    { wall: '#e2c07a', wall2: '#cba962', roof: '#7a5a2f', sign: '#ffcc66', awning: null },
+    oddshop:   { wall: '#6b4a9a', wall2: '#573a82', roof: '#2f1f4f', sign: '#7ef0ff', awning: ['#7f6bd6', '#e9fffb'] },
     apartment: { wall: '#9aa7c7', wall2: '#8291b4', roof: '#3f4a68', sign: '#ffd166', awning: null },
     office:    { wall: '#7fa7c9', wall2: '#6a92b5', roof: '#2f4a68', sign: '#7ec8ff', awning: null },
     house:     { wall: '#c99a67', wall2: '#b8895a', roof: '#a4503f', sign: '#ffcc66', awning: null }
@@ -49,6 +50,7 @@
     { type: 'cafe', x: 11, y: 10, w: 4, h: 3, name: 'Пиксель-Кафе' },
     { type: 'bakery', x: 16, y: 10, w: 4, h: 3, name: 'Пекарня' },
     { type: 'shop', x: 21, y: 10, w: 2, h: 3, name: 'Маркет' },
+    { type: 'oddshop', x: 23, y: 10, w: 4, h: 3, name: 'Лавка чудес' },
     { type: 'apartment', x: 11, y: 14, w: 5, h: 4, name: 'Дом №1' },
     { type: 'office', x: 17, y: 14, w: 5, h: 4, name: 'Бизнес-центр' },
 
@@ -185,6 +187,253 @@
     fox:    { 0: '#8a3f22', 1: '#ff8c42', 2: '#27313f' },
     slime:  { 0: '#3fa0a8', 1: '#6fe0d0', 2: '#173e48' },
     dragon: { 0: '#3e7f52', 1: '#79c987', 2: '#ffd166' }
+  };
+
+  // ---------- Странные питомцы: 16 существ 12×12 (продаются в «Лавке чудес» за радужные монеты) ----------
+  const STRANGE_SPRITES = {
+    duck: [
+      '.....33.....',
+      '....3443....',
+      '.....33.....',
+      '..0000......',
+      '.011110.....',
+      '05511110....',
+      '05510110....',
+      '.01111110...',
+      '.011122110..',
+      '.0111111110.',
+      '..01111110..',
+      '...55..55...'
+    ],
+    ram: [
+      '..44....44..',
+      '.4444..4444.',
+      '.4433333344.',
+      '..33333333..',
+      '.0333333330.',
+      '033353353330',
+      '033333333330',
+      '.0333353330.',
+      '..03333330..',
+      '.0111111110.',
+      '.0112222110.',
+      '..00....00..'
+    ],
+    dino: [
+      '....0000....',
+      '...011110...',
+      '..01111110..',
+      '..01511110..',
+      '..011111100.',
+      '...0111110..',
+      '....01110...',
+      '...01111110.',
+      '..0113333110',
+      '..0113333110',
+      '..0111111110',
+      '..00....00..'
+    ],
+    star: [
+      '....0000....',
+      '...011110...',
+      '..01122110..',
+      '..01255210..',
+      '..01256210..',
+      '..01122110..',
+      '.0111111110.',
+      '344011110443',
+      '344.0110.443',
+      '343..00..343',
+      '.33......33.',
+      '.3........3.'
+    ],
+    bush: [
+      '...11..11...',
+      '..12211221..',
+      '.1222222221.',
+      '122322232221',
+      '122552255221',
+      '122562265221',
+      '122222222221',
+      '124222242221',
+      '.1224222221.',
+      '.1222222221.',
+      '..01222210..',
+      '....0000....'
+    ],
+    sand: [
+      '.....00.....',
+      '....0110....',
+      '...011110...',
+      '..01222210..',
+      '.0123222210.',
+      '012252252210',
+      '012212212210',
+      '012222662210',
+      '012222222210',
+      '001222222200',
+      '.0011111100.',
+      '..00000000..'
+    ],
+    grin: [
+      '....0000....',
+      '...011110...',
+      '..01133110..',
+      '.0111333110.',
+      '.0131111310.',
+      '011551551110',
+      '011561651110',
+      '013333333310',
+      '011333333110',
+      '.0111111110.',
+      '..01111110..',
+      '...000000...'
+    ],
+    sunfox: [
+      '33........33',
+      '031......130',
+      '0313....3130',
+      '031111111130',
+      '011111111110',
+      '015511551110',
+      '011111111110',
+      '014166114110',
+      '011116611110',
+      '.0111111110.',
+      '..01111110..',
+      '..00....00..'
+    ],
+    frog: [
+      '.000....000.',
+      '03330..03330',
+      '03430..03430',
+      '03330..03330',
+      '.0001111000.',
+      '011111111110',
+      '011111111110',
+      '011166661110',
+      '016666666610',
+      '.0166666610.',
+      '..01111110..',
+      '.00......00.'
+    ],
+    bubbles: [
+      '....0330....',
+      '...034430...',
+      '....0330....',
+      '....0220....',
+      '0330....0330',
+      '0340....0430',
+      '0330.00.0330',
+      '..00000000..',
+      '.0122222210.',
+      '012551551210',
+      '012111111210',
+      '.0122222210.'
+    ],
+    worm: [
+      '...0000.....',
+      '..011110....',
+      '..051510....',
+      '..011110....',
+      '...01110....',
+      '....0110....',
+      '...022220...',
+      '..02233220..',
+      '.0224334220.',
+      '.0223333220.',
+      '.0022222200.',
+      '..00....00..'
+    ],
+    stump: [
+      '....3443....',
+      '...334433...',
+      '..00111100..',
+      '..01666610..',
+      '..01111110..',
+      '33.011110.33',
+      '34.015150.43',
+      '33.011110.33',
+      '34.011110.43',
+      '...011110...',
+      '..01222210..',
+      '..00000000..'
+    ],
+    leaf: [
+      '.....33.....',
+      '....3443....',
+      '...344443...',
+      '..34444443..',
+      '..00000000..',
+      '.0122222210.',
+      '.0151221510.',
+      '.0122222210.',
+      '..01666610..',
+      '..01666610..',
+      '..01111110..',
+      '.00.0..0.00.'
+    ],
+    spiky: [
+      '.....33.....',
+      '.3...33...3.',
+      '..33.33.33..',
+      '..03333330..',
+      '.3311111133.',
+      '.3011511513.',
+      '.3011111113.',
+      '.3011161113.',
+      '.3311111133.',
+      '..03333330..',
+      '..33.33.33..',
+      '.3...33...3.'
+    ],
+    snapper: [
+      '..33....33..',
+      '..033..330..',
+      '.0331111330.',
+      '.0111111110.',
+      '.0144114410.',
+      '.0145115410.',
+      '.0111111110.',
+      '.0555555550.',
+      '.0566666650.',
+      '..05555550..',
+      '..02222220..',
+      '...00..00...'
+    ],
+    ghost: [
+      '.....4......',
+      '....444.....',
+      '....434.....',
+      '...00000....',
+      '..0122210...',
+      '..0252520...',
+      '..0222220...',
+      '..0111110...',
+      '..0111110...',
+      '..0111110...',
+      '..0101010...',
+      '..00.0.00...'
+    ]
+  };
+
+  const STRANGE_COLORS = {
+    duck:    { 0: '#8a5a1e', 1: '#ffd24a', 2: '#f0a52e', 3: '#3f8f52', 4: '#6fd08f', 5: '#ff8a3a', 6: '#fff3d6' },
+    ram:     { 0: '#4a2f22', 1: '#8a5a3a', 2: '#b07a4e', 3: '#e8d0b0', 4: '#6b4028', 5: '#3a241a' },
+    dino:    { 0: '#1f4a52', 1: '#3fa0a8', 2: '#5fc4c9', 3: '#9fe8e0', 4: '#2f7f8a', 5: '#173e48' },
+    star:    { 0: '#5a1f4a', 1: '#e0558a', 2: '#ff8fb3', 3: '#8a6ad6', 4: '#b9a2ff', 5: '#ffffff', 6: '#2a1b3a' },
+    bush:    { 0: '#1f4a2a', 1: '#2f7f4a', 2: '#3f9a5a', 3: '#57b878', 4: '#d94a4a', 5: '#f3ead8', 6: '#1a2a1f' },
+    sand:    { 0: '#4a2f1f', 1: '#b98444', 2: '#d9a860', 3: '#c9954f', 4: '#f0d09a', 5: '#3a241a', 6: '#7a4a2a' },
+    grin:    { 0: '#5a1f2a', 1: '#d94a4a', 2: '#ff8a8a', 3: '#f3ead8', 4: '#b5462f', 5: '#ffffff', 6: '#2a1b22' },
+    sunfox:  { 0: '#6b4a1e', 1: '#ffd24a', 2: '#ffe89a', 3: '#3a2a22', 4: '#ff92b3', 5: '#2a1b22', 6: '#fff7d6' },
+    frog:    { 0: '#1f4a2a', 1: '#3fa05a', 2: '#57b878', 3: '#ffd166', 4: '#2a1b22', 5: '#fff7d6', 6: '#b9f0a8' },
+    bubbles: { 0: '#2a245a', 1: '#4a5ad6', 2: '#7a6ad6', 3: '#e0d0ff', 4: '#b9a2ff', 5: '#ffffff' },
+    worm:    { 0: '#5a2f1a', 1: '#ffd24a', 2: '#d94a4a', 3: '#ff7a5a', 4: '#ffd166', 5: '#2a1b22', 6: '#fff3d6' },
+    stump:   { 0: '#3a241a', 1: '#8a5a3a', 2: '#b07a4e', 3: '#3f9a5a', 4: '#7ee29a', 5: '#2a1b22', 6: '#c9a26b' },
+    leaf:    { 0: '#3a4a1a', 1: '#c9d94a', 2: '#e8e86a', 3: '#3f9a4a', 4: '#7ee27a', 5: '#2a1b22', 6: '#f3ead8' },
+    spiky:   { 0: '#7a1f1f', 1: '#ffd24a', 2: '#ff8a3a', 3: '#d94a4a', 4: '#ffb347', 5: '#2a1b22', 6: '#c94a3a' },
+    snapper: { 0: '#1a2a4a', 1: '#3fa0d6', 2: '#5fc4e8', 3: '#8a6ad6', 4: '#ffffff', 5: '#2a1b3a', 6: '#f3ead8' },
+    ghost:   { 0: '#3a2a6a', 1: '#b9a2ff', 2: '#e8e0ff', 3: '#7f6bd6', 4: '#c9a2ff', 5: '#2a1b3a', 6: '#7ef0ff' }
   };
 
   const SHIRTS = ['#7ec8ff', '#ffcc66', '#ff92b3', '#7ee29a', '#c9a2ff', '#ff9f6b'];
@@ -611,6 +860,7 @@
       this.housePrompt = null;
       this.pendingInteract = null;
       this.cityPos = null;
+      this.parentRoom = null;
       this.trail = [];
       this.trailTimer = 0;
       this.petPos = [];
@@ -635,7 +885,7 @@
       this.dpr = Math.min(2, window.devicePixelRatio || 1);
       this.canvas.width = Math.round(this.viewW * this.dpr);
       this.canvas.height = Math.round(this.viewH * this.dpr);
-      if (this.scene === 'house') {
+      if (this.scene !== 'city') {
         this.houseCamera();
       } else {
         this.zoom = clamp(this.viewW / 1000, 1.05, 2.4);
@@ -677,7 +927,7 @@
         const sy = e.clientY - rect.top;
         const wx = this.cam.x + sx / this.zoom;
         const wy = this.cam.y + sy / this.zoom;
-        if (this.scene === 'house') this.handleClickHouse(wx, wy);
+        if (this.scene !== 'city') this.handleClickHouse(wx, wy);
         else this.handleClick(wx, wy);
       });
     }
@@ -753,6 +1003,13 @@
       return points;
     }
 
+    followerTypes() {
+      if (!this.self) return [];
+      const list = (this.self.pets || []).map((p) => p.type);
+      for (const id of this.self.strangePets || []) list.push(id);
+      return list;
+    }
+
     setState(city, self) {
       const first = !this.ready || !this.self || this.self.id !== self.id;
       this.city = city;
@@ -770,7 +1027,7 @@
           }
         }
         this.trail = [{ x: this.pos.x, y: this.pos.y }];
-        this.petPos = (self.pets || []).map((_, i) => ({ x: this.pos.x - 20 * (i + 1), y: this.pos.y + 6 }));
+        this.petPos = this.followerTypes().map((_, i) => ({ x: this.pos.x - 20 * (i + 1), y: this.pos.y + 6 }));
         this.lastTile = this.grid;
         this.clampCamera(true);
         this.ready = true;
@@ -948,7 +1205,7 @@
     update(dt) {
       if (!this.ready) return;
       this.anim += dt;
-      if (this.scene === 'house') {
+      if (this.scene !== 'city') {
         this.updateHouse(dt);
         return;
       }
@@ -1110,7 +1367,7 @@
       }
 
       // питомцы плавно тянутся к точкам следа
-      const pets = this.self.pets || [];
+      const pets = this.followerTypes();
       while (this.petPos.length < pets.length) {
         this.petPos.push({ x: this.pos.x, y: this.pos.y });
       }
@@ -1182,7 +1439,7 @@
     draw() {
       const ctx = this.ctx;
       if (!ctx) return;
-      if (this.scene === 'house') {
+      if (this.scene !== 'city') {
         this.drawHouse(ctx);
         return;
       }
@@ -1376,11 +1633,11 @@
       const shirt = SHIRTS[hashStr(this.self.id) % SHIRTS.length];
       const topY = this.drawCharacter(ctx, this.pos.x, this.pos.y, shirt, this.facing, this.moving, this.walkPhase);
 
-      const pets = this.self.pets || [];
+      const pets = this.followerTypes();
       for (let i = 0; i < pets.length; i++) {
         const p = this.petPos[i];
         if (!p) continue;
-        this.drawPet(ctx, pets[i].type, p.x, p.y, i);
+        this.drawPet(ctx, pets[i], p.x, p.y, i);
       }
       this.drawNameTag(ctx, this.pos.x, topY - 4, this.self.name, '#ffcc66');
     }
@@ -1399,11 +1656,16 @@
 
     drawPet(ctx, type, x, y, i) {
       const bob = Math.round(Math.sin(this.anim * 6 + i) * 1);
-      const px = Math.round(x) - 10;
-      const py = Math.round(y) - 14 + bob;
+      const strange = !SPRITES[type] && STRANGE_SPRITES[type];
+      const sprite = strange ? STRANGE_SPRITES[type] : (SPRITES[type] || SPRITES.cat);
+      const colors = strange ? STRANGE_COLORS[type] : (PET_COLORS[type] || PET_COLORS.cat);
+      const scale = strange ? 2 : 2.5;
+      const size = strange ? 24 : 20;
+      const px = Math.round(x) - size / 2;
+      const py = Math.round(y) - (strange ? 18 : 14) + bob;
       ctx.fillStyle = 'rgba(0,0,0,.22)';
-      ctx.fillRect(px + 4, py + 20, 13, 4);
-      drawPattern(ctx, SPRITES[type] || SPRITES.cat, PET_COLORS[type] || PET_COLORS.cat, px, py, 2.5);
+      ctx.fillRect(px + 4, py + size - 2, size - 7, 4);
+      drawPattern(ctx, sprite, colors, px, py, scale);
     }
 
     drawNameTag(ctx, cx, y, name, color) {
@@ -1431,18 +1693,12 @@
       ctx.textAlign = 'left';
     }
 
-    // ---------- Сцена дома: у каждого дома своя карта-комната ----------
-    enterHouse(house) {
-      if (!house) return;
-      if (this.scene === 'city') this.cityPos = { x: this.pos.x, y: this.pos.y };
-      this.house = {
-        ...house,
-        pets: (house.pets || []).slice(),
-        petNames: (house.petNames || []).slice()
-      };
-      this.houseMap = buildHouseMap(this.house, this.city);
-      this.roomCanvas = renderHouseStatic(this.houseMap, this.house);
-      this.scene = 'house';
+    // ---------- Сцены-комнаты: дом, потайная комната и внутренности зданий ----------
+    roomDoorLabel() {
+      return this.scene === 'secret' ? '🚪 Назад в дом' : '🚪 Выйти на улицу';
+    }
+
+    resetRoomInput() {
       this.keys.clear();
       this.dpad.x = 0;
       this.dpad.y = 0;
@@ -1454,25 +1710,141 @@
       this.pendingInteract = null;
       this.housePrompt = null;
       this.nearEntranceKey = null;
+    }
+
+    enterHouse(house) {
+      if (!house) return;
+      if (this.scene === 'city') this.cityPos = { x: this.pos.x, y: this.pos.y };
+      this.parentRoom = null;
+      this.house = {
+        ...house,
+        kind: 'house',
+        pets: (house.pets || []).slice(),
+        petNames: (house.petNames || []).slice()
+      };
+      this.houseMap = buildHouseMap(this.house, this.city);
+      this.roomCanvas = renderHouseStatic(this.houseMap);
+      this.scene = 'house';
+      this.resetRoomInput();
       const m = this.houseMap;
       this.pos.x = m.spawn.x;
       this.pos.y = m.spawn.y;
       this.facing = 'up';
       this.moving = false;
       this.walkPhase = 0;
-      this.housePets = (this.house.pets || []).slice(0, 5).map((type, i) => this.spawnHousePet(type, i));
+      this.housePets = (this.house.pets || []).slice(0, 8).map((type, i) => this.spawnHousePet(type, i));
       this.houseCamera();
       this.cb.onSceneChange?.('house');
       this.cb.onHousePrompt?.(null);
     }
 
+    enterSecretRoom() {
+      if (this.scene !== 'house' || !this.house || this.house.kind !== 'house') return;
+      this.parentRoom = {
+        house: this.house,
+        houseMap: this.houseMap,
+        roomCanvas: this.roomCanvas,
+        housePets: this.housePets,
+        pos: { x: this.pos.x, y: this.pos.y },
+        facing: this.facing
+      };
+      const ctx = {
+        kind: 'secret',
+        plot: this.house.plot,
+        level: this.house.level,
+        isOwn: this.house.isOwn,
+        ownerName: this.house.ownerName,
+        levelTitle: this.house.levelTitle,
+        emoji: '🔐',
+        title: 'Потайная комната',
+        puzzle: this.house.puzzle || null
+      };
+      const map = buildSecretMap(ctx);
+      this.house = ctx;
+      this.houseMap = map;
+      this.roomCanvas = renderHouseStatic(map);
+      this.scene = 'secret';
+      this.resetRoomInput();
+      this.pos.x = map.spawn.x;
+      this.pos.y = map.spawn.y;
+      this.facing = 'up';
+      this.moving = false;
+      this.walkPhase = 0;
+      this.housePets = [];
+      this.houseCamera();
+      this.cb.onSceneChange?.('secret');
+      this.cb.onHousePrompt?.(null);
+    }
+
+    exitSecretRoom() {
+      if (this.scene !== 'secret' || !this.parentRoom) return;
+      const p = this.parentRoom;
+      this.parentRoom = null;
+      this.house = p.house;
+      this.houseMap = p.houseMap;
+      this.roomCanvas = p.roomCanvas;
+      this.housePets = p.housePets;
+      this.scene = 'house';
+      this.resetRoomInput();
+      this.pos.x = p.pos.x;
+      this.pos.y = p.pos.y;
+      this.facing = p.facing || 'up';
+      this.moving = false;
+      this.houseCamera();
+      this.cb.onSceneChange?.('house');
+      this.cb.onHousePrompt?.(null);
+    }
+
+    enterBuildingRoom(building, interior) {
+      if (!building || !interior) return;
+      if (this.scene === 'city') this.cityPos = { x: this.pos.x, y: this.pos.y };
+      this.parentRoom = null;
+      this.house = {
+        kind: 'building',
+        id: building.id,
+        type: building.type,
+        name: building.name,
+        emoji: interior.emoji || '🏠',
+        title: interior.title || building.name,
+        desc: interior.desc || '',
+        action: interior.action || {},
+        shop: interior.shop || null,
+        isOwn: true,
+        level: 1
+      };
+      this.houseMap = buildBuildingMap(this.house, this.city);
+      this.roomCanvas = renderHouseStatic(this.houseMap);
+      this.scene = 'building';
+      this.resetRoomInput();
+      const m = this.houseMap;
+      this.pos.x = m.spawn.x;
+      this.pos.y = m.spawn.y;
+      this.facing = 'up';
+      this.moving = false;
+      this.walkPhase = 0;
+      this.housePets = (m.pets || []).map((type, i) => this.spawnHousePet(type, i));
+      this.houseCamera();
+      this.cb.onSceneChange?.('building');
+      this.cb.onHousePrompt?.(null);
+    }
+
+    exitBuildingRoom() {
+      if (this.scene !== 'building') return;
+      this.leaveRoomToCity();
+    }
+
     exitHouse() {
       if (this.scene !== 'house') return;
+      this.leaveRoomToCity();
+    }
+
+    leaveRoomToCity() {
       this.scene = 'city';
       this.house = null;
       this.houseMap = null;
       this.roomCanvas = null;
       this.housePets = [];
+      this.parentRoom = null;
       this.housePrompt = null;
       this.pendingInteract = null;
       this.path = null;
@@ -1483,6 +1855,7 @@
       if (this.cityPos) {
         this.pos.x = this.cityPos.x;
         this.pos.y = this.cityPos.y;
+        this.cityPos = null;
       }
       this.zoom = clamp(this.viewW / 1000, 1.05, 2.4);
       this.clampCamera(true);
@@ -1654,6 +2027,7 @@
       const m = this.houseMap;
       if (!m || !this.inputEnabled) return;
       const h = this.house;
+      const kind = h ? h.kind : 'house';
       const tx = Math.floor(wx / TILE);
       const ty = Math.floor(wy / TILE);
       const hit = (obj, pad) => {
@@ -1671,34 +2045,52 @@
         this.walkToHouseInteract('exit');
         return;
       }
-      // свой дом: стол с чертежами → улучшение
-      if (h.isOwn && hit(m.upgradeObj, 6)) {
-        this.walkToHouseInteract('upgrade', m.upgradeObj);
-        return;
-      }
-      // свой дом: место поиска монет
-      if (h.isOwn && hit(m.searchObj, 6)) {
-        this.walkToHouseInteract('search', m.searchObj);
-        return;
-      }
-      // в гостях: питомцы
-      if (!h.isOwn) {
-        let petHit = null;
-        for (const p of this.housePets) {
-          if (Math.hypot(wx - p.x, wy - (p.y - 8)) <= 22) { petHit = p; break; }
-        }
-        if (petHit) {
-          this.pendingInteract = 'pets';
-          this.path = null;
-          this.autoTarget = { x: petHit.x, y: petHit.y };
+
+      if (kind === 'house') {
+        // свой дом: стол с чертежами → улучшение
+        if (h.isOwn && hit(m.upgradeObj, 6)) {
+          this.walkToHouseInteract('upgrade', m.upgradeObj);
           return;
         }
-        const visitObjs = [m.table, m.searchObj].filter(Boolean);
-        for (const vo of visitObjs) {
-          if (hit(vo, 6)) {
-            this.walkToHouseInteract('pets', vo);
+        // свой дом: место поиска монет
+        if (h.isOwn && hit(m.searchObj, 6)) {
+          this.walkToHouseInteract('search', m.searchObj);
+          return;
+        }
+        // потайной люк — в потайную комнату (есть в каждом доме)
+        if (hit(m.secretObj, 6)) {
+          this.walkToHouseInteract('secret', m.secretObj);
+          return;
+        }
+        // в гостях: питомцы
+        if (!h.isOwn) {
+          let petHit = null;
+          for (const p of this.housePets) {
+            if (Math.hypot(wx - p.x, wy - (p.y - 8)) <= 22) { petHit = p; break; }
+          }
+          if (petHit) {
+            this.pendingInteract = 'pets';
+            this.path = null;
+            this.autoTarget = { x: petHit.x, y: petHit.y };
             return;
           }
+          const visitObjs = [m.table, m.searchObj].filter(Boolean);
+          for (const vo of visitObjs) {
+            if (hit(vo, 6)) {
+              this.walkToHouseInteract('pets', vo);
+              return;
+            }
+          }
+        }
+      } else if (kind === 'secret') {
+        if (hit(m.altarObj, 8)) {
+          this.walkToHouseInteract('puzzle', m.altarObj);
+          return;
+        }
+      } else if (kind === 'building') {
+        if (hit(m.counterObj, 8) || hit(m.npcObj, 8)) {
+          this.walkToHouseInteract('action', m.counterObj);
+          return;
         }
       }
 
@@ -1802,51 +2194,118 @@
       const m = this.houseMap;
       const h = this.house;
       if (!m || !h) return null;
+      const kind = h.kind || 'house';
       const opts = [];
       const doorD = Math.hypot(this.pos.x - m.door.x, this.pos.y - (m.door.y - 6));
-      if (doorD <= 54) opts.push({ d: doorD + 14, prompt: { kind: 'exit', key: 'exit', label: '🚪 Выйти на улицу' } });
-      if (h.isOwn) {
-        if (m.searchObj) {
-          const d = this.houseDistToObj(m.searchObj);
-          if (d <= 44) {
-            opts.push({
-              d,
-              prompt: { kind: 'search', key: 'search', label: (h.action && h.action.label) || '🔍 Поискать монеты' }
-            });
+      if (doorD <= 54) opts.push({ d: doorD + 14, prompt: { kind: 'exit', key: 'exit', label: this.roomDoorLabel() } });
+
+      if (kind === 'house') {
+        if (h.isOwn) {
+          if (m.searchObj) {
+            const d = this.houseDistToObj(m.searchObj);
+            if (d <= 44) {
+              opts.push({
+                d,
+                prompt: { kind: 'search', key: 'search', label: (h.action && h.action.label) || '🔍 Поискать монеты' }
+              });
+            }
+          }
+          if (m.upgradeObj) {
+            const d = this.houseDistToObj(m.upgradeObj);
+            if (d <= 44) {
+              const costs = (this.city && this.city.houseCosts) || [0, 60, 120, 180];
+              const cost = costs[m.level] || 180;
+              const affordable = ((this.self && this.self.coins) || 0) >= cost;
+              opts.push({
+                d,
+                prompt: {
+                  kind: 'upgrade',
+                  key: `upgrade:${cost}:${affordable ? 1 : 0}`,
+                  label: `⬆ Улучшить дом за ${cost} ◆`,
+                  sub: affordable ? '' : '· мало монет',
+                  cost,
+                  affordable
+                }
+              });
+            }
+          }
+        } else {
+          const label = (h.action && h.action.label) || '🐾 Погладить питомцев';
+          for (const p of this.housePets) {
+            const d = Math.hypot(this.pos.x - p.x, this.pos.y - (p.y - 4));
+            if (d <= 50) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
+          }
+          for (const obj of [m.table, m.searchObj]) {
+            if (!obj) continue;
+            const d = this.houseDistToObj(obj);
+            if (d <= 44) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
           }
         }
-        if (m.upgradeObj) {
-          const d = this.houseDistToObj(m.upgradeObj);
+        if (m.secretObj) {
+          const d = this.houseDistToObj(m.secretObj);
           if (d <= 44) {
-            const costs = (this.city && this.city.houseCosts) || [0, 60, 120, 180];
-            const cost = costs[m.level] || 180;
-            const affordable = ((this.self && this.self.coins) || 0) >= cost;
+            const pz = h.puzzle || {};
             opts.push({
-              d,
+              d: d - 2,
               prompt: {
-                kind: 'upgrade',
-                key: `upgrade:${cost}:${affordable ? 1 : 0}`,
-                label: `⬆ Улучшить дом за ${cost} ◆`,
-                sub: affordable ? '' : '· мало монет',
-                cost,
-                affordable
+                kind: 'secret',
+                key: 'secret',
+                label: '🔐 Заглянуть в потайную комнату',
+                sub: pz.available === false ? '· головоломка уже разгадана' : '· внутри головоломка'
               }
             });
           }
         }
-      } else {
-        const label = (h.action && h.action.label) || '🐾 Погладить питомцев';
-        // в гостях можно погладить питомца рядом или осмотреться у стола/дивана
-        for (const p of this.housePets) {
-          const d = Math.hypot(this.pos.x - p.x, this.pos.y - (p.y - 4));
-          if (d <= 50) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
+      } else if (kind === 'secret') {
+        if (m.altarObj) {
+          const d = this.houseDistToObj(m.altarObj);
+          if (d <= 48) {
+            const pz = h.puzzle || { available: true, nextIn: 0, size: 3, reward: 1 };
+            const available = pz.available !== false && !(pz.nextIn > 0);
+            opts.push({
+              d,
+              prompt: {
+                kind: 'puzzle',
+                key: `puzzle:${available ? 1 : 0}`,
+                label: available ? '🧩 Решить головоломку' : '⏳ Головоломка',
+                sub: available
+                  ? `Поле ${pz.size}×${pz.size} · награда 1 🌈`
+                  : '· уже разгадана, возвращайся позже',
+                available,
+                until: available ? 0 : Date.now() + (pz.nextIn || 0) * 1000,
+                nextIn: pz.nextIn || 0
+              }
+            });
+          }
         }
-        for (const obj of [m.table, m.searchObj]) {
-          if (!obj) continue;
-          const d = this.houseDistToObj(obj);
-          if (d <= 44) opts.push({ d, prompt: { kind: 'pets', key: 'pets', label } });
+      } else if (kind === 'building') {
+        const action = h.action || {};
+        if (m.counterObj) {
+          const d = this.houseDistToObj(m.counterObj);
+          if (d <= 52) {
+            opts.push({
+              d,
+              prompt: {
+                kind: 'action',
+                key: `action:${action.kind || 'none'}`,
+                label: action.label || (action.kind === 'shop'
+                  ? '🐾 Выбрать питомца'
+                  : action.kind === 'strange'
+                    ? '🔮 Купить странного питомца'
+                    : 'Осмотреться'),
+                sub: action.kind === 'shop'
+                  ? '· питомцы за монеты ◆'
+                  : action.kind === 'strange'
+                    ? '· странные питомцы за 🌈'
+                    : `· кулдаун ${action.cooldown || 15} сек.`,
+                actionKind: action.kind || '',
+                isShop: action.kind === 'shop' || action.kind === 'strange'
+              }
+            });
+          }
         }
       }
+
       if (!opts.length) return null;
       opts.sort((a, b) => a.d - b.d);
       return opts[0].prompt;
@@ -1923,7 +2382,7 @@
 
       const g = this.houseGrid;
 
-      // шагнул в дверной проём — выходим на улицу
+      // шагнул в дверной проём — выходим из комнаты
       if (g.y === m.R - 1 && g.x === m.doorX) {
         this.cb.onHouseInteract?.('exit');
         return;
@@ -1935,6 +2394,9 @@
         let reached = false;
         if (kind === 'search') reached = this.houseDistToObj(m.searchObj) <= 40;
         else if (kind === 'upgrade') reached = this.houseDistToObj(m.upgradeObj) <= 40;
+        else if (kind === 'secret') reached = this.houseDistToObj(m.secretObj) <= 40;
+        else if (kind === 'puzzle') reached = this.houseDistToObj(m.altarObj) <= 46;
+        else if (kind === 'action') reached = this.houseDistToObj(m.counterObj) <= 48;
         else if (kind === 'pets') {
           const objs = [m.table, m.searchObj].filter(Boolean);
           reached = this.housePets.some((p) => Math.hypot(this.pos.x - p.x, this.pos.y - (p.y - 4)) <= 50)
@@ -1945,7 +2407,7 @@
           this.path = null;
           this.autoTarget = null;
           this.cb.onHouseInteract?.(kind);
-          if (this.scene !== 'house') return;
+          if (this.scene === 'city') return;
         } else if (!this.path && !this.autoTarget) {
           // цель ушла (например, питомец убежал) — сбрасываем автодействие
           this.pendingInteract = null;
@@ -1965,13 +2427,13 @@
       if (!m || !this.roomCanvas) return;
       const z = this.zoom * this.dpr;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#080d18';
+      ctx.fillStyle = this.scene === 'secret' ? '#0b0818' : '#080d18';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
       // звёздочки на фоне вокруг комнаты
       const bw = this.viewW / this.zoom;
       const bh = this.viewH / this.zoom;
-      ctx.fillStyle = 'rgba(126,200,255,.10)';
+      ctx.fillStyle = this.scene === 'secret' ? 'rgba(201,162,255,.12)' : 'rgba(126,200,255,.10)';
       const step = 48;
       for (let sy = Math.floor(this.cam.y / step) * step; sy < this.cam.y + bh + step; sy += step) {
         for (let sx = Math.floor(this.cam.x / step) * step; sx < this.cam.x + bw + step; sx += step) {
@@ -1990,7 +2452,7 @@
       const t = this.anim;
 
       // окна (облака плывут)
-      for (const w of m.windows) drawHouseWindow(ctx, w.x, w.y, w.w, w.h, m.th, t, m.level, m.accent);
+      for (const w of m.windows || []) drawHouseWindow(ctx, w.x, w.y, w.w, w.h, m.th, t, m.level, m.accent);
 
       // люстра
       if (m.chandelier) drawRoomChandelier(ctx, m.chandelier.x, 0, t);
@@ -2009,24 +2471,44 @@
       // искры над интерактивными предметами
       const h = this.house;
       if (h) {
-        if (h.isOwn && m.searchObj) {
-          const cx = (m.searchObj.tx + m.searchObj.tw / 2) * TILE;
-          const cy = m.searchObj.ty * TILE - 2;
-          drawHouseSparkle(ctx, cx - 16, cy + 4, t, 0, '#ffe08a');
-          drawHouseSparkle(ctx, cx + 14, cy - 2, t, 1.7, '#ffd166');
+        const kind = h.kind || 'house';
+        if (kind === 'house') {
+          if (h.isOwn && m.searchObj) {
+            const cx = (m.searchObj.tx + m.searchObj.tw / 2) * TILE;
+            const cy = m.searchObj.ty * TILE - 2;
+            drawHouseSparkle(ctx, cx - 16, cy + 4, t, 0, '#ffe08a');
+            drawHouseSparkle(ctx, cx + 14, cy - 2, t, 1.7, '#ffd166');
+          }
+          if (h.isOwn && m.upgradeObj) {
+            const cx = (m.upgradeObj.tx + 0.5) * TILE;
+            const cy = m.upgradeObj.ty * TILE - 4;
+            drawHouseSparkle(ctx, cx, cy, t, 0.6, '#7ec8ff');
+            drawHouseSparkle(ctx, cx + 12, cy + 8, t, 2.2, '#c9e8ff');
+          }
+          if (m.secretObj) {
+            const cx = (m.secretObj.tx + 0.5) * TILE;
+            const cy = m.secretObj.ty * TILE + 4;
+            drawHouseSparkle(ctx, cx - 10, cy, t, 0.4, '#c9a2ff');
+            drawHouseSparkle(ctx, cx + 9, cy + 8, t, 1.9, '#7ef0ff');
+          }
+        } else if (kind === 'secret' && m.altarObj) {
+          const cx = (m.altarObj.tx + m.altarObj.tw / 2) * TILE;
+          const cy = m.altarObj.ty * TILE - 6;
+          drawHouseSparkle(ctx, cx - 16, cy, t, 0.3, '#c9a2ff');
+          drawHouseSparkle(ctx, cx + 14, cy + 4, t, 1.5, '#7ef0ff');
+          drawHouseSparkle(ctx, cx, cy - 12, t, 2.6, '#ffd166');
+        } else if (kind === 'building' && m.counterObj) {
+          const cx = (m.counterObj.tx + m.counterObj.tw / 2) * TILE;
+          const cy = m.counterObj.ty * TILE - 10;
+          drawHouseSparkle(ctx, cx - 18, cy, t, 0.2, '#ffcc66');
+          drawHouseSparkle(ctx, cx + 16, cy + 2, t, 1.6, h.action && h.action.kind === 'strange' ? '#c9a2ff' : '#7ec8ff');
         }
-        if (h.isOwn && m.upgradeObj) {
-          const cx = (m.upgradeObj.tx + 0.5) * TILE;
-          const cy = m.upgradeObj.ty * TILE - 4;
-          drawHouseSparkle(ctx, cx, cy, t, 0.6, '#7ec8ff');
-          drawHouseSparkle(ctx, cx + 12, cy + 8, t, 2.2, '#c9e8ff');
-        }
-        if (!h.isOwn) {
+        if (kind !== 'secret') {
           for (const p of this.housePets) drawHouseSparkle(ctx, p.x + 8, p.y - 30, t, p.phase * 1.3, '#ff92b3');
         }
       }
       // огонёк у двери
-      drawHouseSparkle(ctx, m.door.x, (m.R - 1) * TILE - 12, t, 0.9, '#7ec8ff');
+      drawHouseSparkle(ctx, m.door.x, (m.R - 1) * TILE - 12, t, 0.9, this.scene === 'secret' ? '#c9a2ff' : '#7ec8ff');
 
       // питомцы и игрок — сортировка по y
       const actors = [];
@@ -2299,6 +2781,38 @@
       variant: Math.floor(rng() * 3)
     };
 
+    // Потайной люк в полу — есть в каждом доме, ведёт в потайную комнату с головоломкой
+    let secretObj = null;
+    const onRug = (tx, ty) => {
+      const cx = (tx + 0.5) * TILE;
+      const cy = (ty + 0.5) * TILE;
+      return cx >= rug.x - 10 && cx <= rug.x + rug.w + 10 && cy >= rug.y - 10 && cy <= rug.y + rug.h + 10;
+    };
+    const nearDoor = (tx, ty) => Math.abs(tx - doorX) <= 1 && ty >= R - 4;
+    const nearObj = (o, tx, ty) => o && tx >= o.tx - 1 && tx <= o.tx + o.tw && ty >= o.ty - 1 && ty <= o.ty + o.th;
+    const hatchSpots = shuffle([1, C - 2, 2, C - 3]).flatMap((tx) => shuffle([2, 3, R - 3, 4, R - 4]).map((ty) => [tx, ty]));
+    for (const [tx, ty] of hatchSpots) {
+      if (secretObj) break;
+      if (!free(tx, ty, 1, 1)) continue;
+      if (onRug(tx, ty) || nearDoor(tx, ty)) continue;
+      if (nearObj(searchObj, tx, ty) || nearObj(upgradeObj, tx, ty) || nearObj(table, tx, ty)) continue;
+      const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        return nx >= 1 && nx <= C - 2 && ny >= 2 && ny <= R - 2 && !solid.has(k(nx, ny)) && !occ.has(k(nx, ny));
+      });
+      if (!adj) continue;
+      secretObj = addObj('hatch', tx, ty, 1, 1);
+    }
+    if (!secretObj) {
+      for (const ty of shuffle(range(2, R - 3))) {
+        for (const tx of shuffle(range(1, C - 2))) {
+          if (secretObj) break;
+          if (free(tx, ty, 1, 1) && !nearDoor(tx, ty)) secretObj = addObj('hatch', tx, ty, 1, 1);
+        }
+      }
+    }
+
     // Окна на задней стене
     const slotXs = [26, Math.round(W / 2 - 26), W - 80];
     const featureCenters = [];
@@ -2355,7 +2869,264 @@
 
     return {
       plot, level, C, R, W, H, WALL_H, th, accent, doorX, solid, objects, wallDecor, windows, rug, bowls,
-      chandelier, fire, searchObj, upgradeObj, table,
+      chandelier, fire, searchObj, upgradeObj, table, secretObj,
+      spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
+      door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
+    };
+  }
+
+  // ---------- Потайная комната: тёмный склеп с алтарём-головоломкой ----------
+  const SECRET_THEME = {
+    wall: '#2f2a4a', wallDark: '#241f3a', wallLight: '#3d3760',
+    floor: '#2a2440', floorLine: '#1f1a31', floorAlt: '#302a49', trim: '#6b5a9a',
+    rugBase: '#4a2f7a', rugAccent: '#c9a2ff', rugEdge: '#2f1f4f',
+    blanket2: '#7ef0ff', wood: '#4a3a5a', woodDark: '#2f2440', woodLight: '#6a5680',
+    accents: ['#c9a2ff', '#7ef0ff', '#ff92b3', '#ffcc66']
+  };
+
+  function buildSecretMap(ctx) {
+    const C = 11;
+    const R = 8;
+    const W = C * TILE;
+    const H = R * TILE;
+    const WALL_H = 64;
+    const th = SECRET_THEME;
+    const accent = '#c9a2ff';
+    const doorX = Math.floor(C / 2);
+    const k = (x, y) => `${x},${y}`;
+    const solid = new Set();
+    for (let y = 0; y < R; y++) {
+      for (let x = 0; x < C; x++) {
+        if (x === 0 || x === C - 1 || y <= 1 || y === R - 1) solid.add(k(x, y));
+      }
+    }
+    solid.delete(k(doorX, R - 1));
+    const objects = [];
+    const addSolid = (type, tx, ty, tw, thh, extra) => {
+      const o = Object.assign({ type, tx, ty, tw, th: thh }, extra || {});
+      objects.push(o);
+      for (let yy = ty; yy < ty + thh; yy++) {
+        for (let xx = tx; xx < tx + tw; xx++) solid.add(k(xx, yy));
+      }
+      return o;
+    };
+    const addDecor = (type, tx, ty) => {
+      const o = { type, tx, ty, tw: 1, th: 1 };
+      objects.push(o);
+      return o;
+    };
+    // алтарь с головоломкой — в центре у стены
+    const altarObj = addSolid('altar', doorX - 1, 2, 2, 1);
+    addSolid('chest', 1, 2, 1, 1);
+    addSolid('chest', C - 2, 2, 1, 1);
+    addDecor('candles', 2, 2);
+    addDecor('candles', C - 3, 2);
+    addDecor('candles', 1, R - 3);
+    addDecor('candles', C - 2, R - 3);
+    const rugW = 112;
+    const rugH = 52;
+    const rug = {
+      x: Math.round((W - rugW) / 2),
+      y: Math.round((R - 1) * TILE - 16 - rugH),
+      w: rugW,
+      h: rugH,
+      variant: 0
+    };
+    const wallDecor = [
+      { type: 'cobweb', x: 6, y: 6, w: 34, h: 28 },
+      { type: 'cobweb', x: W - 40, y: 6, w: 34, h: 28 },
+      { type: 'runes', x: Math.round(W / 2) - 34, y: 12, w: 68, h: 26 }
+    ];
+    return {
+      kind: 'secret', plot: ctx.plot || 0, level: 1, wallStyle: 0, C, R, W, H, WALL_H, th, accent, doorX, solid,
+      objects, wallDecor, windows: [], rug, bowls: [], chandelier: null, fire: null,
+      searchObj: null, upgradeObj: null, table: null, altarObj, secretObj: null,
+      spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
+      door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
+    };
+  }
+
+  // ---------- Внутренности зданий: у каждого заведения своя комната ----------
+  const BUILDING_THEMES = {
+    cafe:    { wall: '#8a4b3a', wallDark: '#6f3a2c', wallLight: '#a35c48', floor: '#c98f5e', floorLine: '#b07a4c', floorAlt: '#d39a68', trim: '#5a3426', rugBase: '#b5462f', rugAccent: '#ffcc66', rugEdge: '#7a2f22', blanket2: '#ffcc66', wood: '#6b4a30', woodDark: '#4f3420', woodLight: '#8a6444', accents: ['#ffcc66', '#ff6b6b', '#7ee29a'] },
+    bakery:  { wall: '#9c6b4a', wallDark: '#82573a', wallLight: '#b57f5c', floor: '#e0b98a', floorLine: '#c9a172', floorAlt: '#e8c496', trim: '#6b4630', rugBase: '#c96a4a', rugAccent: '#fff3c4', rugEdge: '#8a3f2a', blanket2: '#fff3c4', wood: '#8a6444', woodDark: '#654628', woodLight: '#a87b55', accents: ['#ffcc66', '#ff9f6b', '#ffd166'] },
+    shop:    { wall: '#7a4a5a', wallDark: '#633a48', wallLight: '#91596b', floor: '#d9c7cf', floorLine: '#c2aeb7', floorAlt: '#e2d2d9', trim: '#4f2f3a', rugBase: '#ff8fa3', rugAccent: '#ffffff', rugEdge: '#c95a72', blanket2: '#ffffff', wood: '#8a6a5a', woodDark: '#5f463a', woodLight: '#a8856f', accents: ['#ff92b3', '#7ec8ff', '#ffcc66'] },
+    library: { wall: '#4b3f6b', wallDark: '#3b3156', wallLight: '#5e5182', floor: '#b08a55', floorLine: '#987447', floorAlt: '#bb9560', trim: '#3a2a4f', rugBase: '#7f6bd6', rugAccent: '#f3ecff', rugEdge: '#55449a', blanket2: '#f3ecff', wood: '#6b4a30', woodDark: '#4a3020', woodLight: '#8a6444', accents: ['#c39bff', '#ffcc66', '#7ec8ff'] },
+    school:  { wall: '#5a6b4a', wallDark: '#48573b', wallLight: '#6f825c', floor: '#c9b27a', floorLine: '#b29b66', floorAlt: '#d4bd86', trim: '#3f4a33', rugBase: '#3f8f6a', rugAccent: '#ffd166', rugEdge: '#2a5f47', blanket2: '#ffd166', wood: '#8a6444', woodDark: '#654628', woodLight: '#a87b55', accents: ['#ffd166', '#7ee29a', '#ff92b3'] },
+    petshop: { wall: '#2f6f7f', wallDark: '#255a67', wallLight: '#3f8697', floor: '#8fd3c7', floorLine: '#79bcb0', floorAlt: '#9ddcd1', trim: '#1f4650', rugBase: '#3fa0a8', rugAccent: '#e9fffb', rugEdge: '#2a7078', blanket2: '#e9fffb', wood: '#7a5a44', woodDark: '#563c2c', woodLight: '#9a775c', accents: ['#7ee29a', '#ffcc66', '#ff92b3'] },
+    clinic:  { wall: '#4a7f8f', wallDark: '#3c6875', wallLight: '#5d95a6', floor: '#dfe9ec', floorLine: '#c8d5d9', floorAlt: '#e8f1f4', trim: '#2f4f59', rugBase: '#7ec8ff', rugAccent: '#ffffff', rugEdge: '#4a8fc9', blanket2: '#ffffff', wood: '#8a9aa8', woodDark: '#5f6f7d', woodLight: '#a9b8c5', accents: ['#ff8fa3', '#7ec8ff', '#7ee29a'] },
+    cinema:  { wall: '#3b2f7a', wallDark: '#2d245f', wallLight: '#4d3f95', floor: '#8a2f3a', floorLine: '#722530', floorAlt: '#963744', trim: '#241a4a', rugBase: '#b5462f', rugAccent: '#ffd166', rugEdge: '#7a2f22', blanket2: '#ffd166', wood: '#5a3a44', woodDark: '#3a242c', woodLight: '#7a5260', accents: ['#ffd166', '#ff6b6b', '#7ec8ff'] },
+    mall:    { wall: '#5e3a6e', wallDark: '#4a2d58', wallLight: '#734a86', floor: '#d6c7dd', floorLine: '#bfaec8', floorAlt: '#e0d3e6', trim: '#3a2447', rugBase: '#bf8fbf', rugAccent: '#ffffff', rugEdge: '#8a5f9a', blanket2: '#ffffff', wood: '#7a5a6e', woodDark: '#553c4c', woodLight: '#9a7790', accents: ['#ffe0ff', '#ffcc66', '#7ec8ff'] },
+    bank:    { wall: '#4a4a52', wallDark: '#3a3a42', wallLight: '#5e5e68', floor: '#d8d2c4', floorLine: '#c0baac', floorAlt: '#e1dbce', trim: '#2f2f36', rugBase: '#a8324a', rugAccent: '#ffd166', rugEdge: '#7a2033', blanket2: '#ffd166', wood: '#6b5a4a', woodDark: '#4a3c30', woodLight: '#8a7764', accents: ['#ffcc66', '#ffd166', '#7ee29a'] },
+    post:    { wall: '#3a5a8a', wallDark: '#2c466d', wallLight: '#4b6fa3', floor: '#b9cde0', floorLine: '#a2b8ce', floorAlt: '#c5d7e8', trim: '#223a5c', rugBase: '#3a5a8a', rugAccent: '#ffd166', rugEdge: '#223a5c', blanket2: '#ffd166', wood: '#6b5a44', woodDark: '#4a3c2c', woodLight: '#8a765c', accents: ['#ffd166', '#ff6b6b', '#7ec8ff'] },
+    oddshop: { wall: '#3a2a5e', wallDark: '#2b1f47', wallLight: '#4d3a7a', floor: '#3f3260', floorLine: '#2f254a', floorAlt: '#463a6a', trim: '#7ef0ff', rugBase: '#5a3a9a', rugAccent: '#7ef0ff', rugEdge: '#2f1f4f', blanket2: '#ff92b3', wood: '#4a3a6a', woodDark: '#2f2447', woodLight: '#6a5690', accents: ['#c9a2ff', '#7ef0ff', '#ff92b3', '#ffcc66'] }
+  };
+
+  const NPC_LOOKS = {
+    cafe:    { hair: '#5a3b28', shirt: '#b5462f', apron: '#f3ead8' },
+    bakery:  { hair: '#8a5a3a', shirt: '#ffcc66', apron: '#fff3e0', hat: '#ffffff' },
+    shop:    { hair: '#3b2c22', shirt: '#ff8fa3', apron: '#ffe0e0' },
+    library: { hair: '#6b5a8a', shirt: '#7f6bd6', apron: '#f3ecff' },
+    school:  { hair: '#5a4a3a', shirt: '#3f8f6a', apron: null },
+    petshop: { hair: '#3b2c22', shirt: '#3fa0a8', apron: '#e9fffb' },
+    clinic:  { hair: '#4a4a52', shirt: '#ffffff', apron: '#dfe9ec' },
+    cinema:  { hair: '#2a1b3a', shirt: '#b5462f', apron: '#ffd166' },
+    mall:    { hair: '#6b3a6b', shirt: '#bf8fbf', apron: '#ffe0ff' },
+    bank:    { hair: '#3a3a42', shirt: '#4a4a52', apron: '#ffcc66' },
+    post:    { hair: '#3a2c22', shirt: '#3a5a8a', apron: '#ffd166', hat: '#3a5a8a' },
+    oddshop: { hair: '#c9a2ff', shirt: '#5a3a9a', apron: '#7ef0ff', hat: '#2f1f4f' }
+  };
+
+  const BUILDING_LAYOUTS = {
+    cafe:    { C: 15, R: 10, wallStyle: 1, windows: 2, items: [['cafeTable', 1, 1, 3, 'floor'], ['plant', 1, 1, 2, 'any'], ['sofa', 2, 1, 1, 'any']] },
+    bakery:  { C: 14, R: 10, wallStyle: 1, windows: 2, items: [['stove', 2, 2, 1, 'back'], ['cafeTable', 1, 1, 2, 'floor'], ['shelf', 2, 1, 1, 'any'], ['plant', 1, 1, 1, 'any']] },
+    shop:    { C: 14, R: 10, wallStyle: 2, windows: 2, items: [['shelf', 2, 1, 3, 'any'], ['plant', 1, 1, 1, 'any'], ['chest', 1, 1, 1, 'floor']] },
+    library: { C: 16, R: 10, wallStyle: 3, windows: 2, items: [['bookshelf', 2, 1, 4, 'back'], ['table', 2, 1, 2, 'floor'], ['plant', 1, 1, 1, 'any']] },
+    school:  { C: 16, R: 11, wallStyle: 3, windows: 2, counterTw: 2, decor: [{ type: 'board', y: 12, w: 108, h: 42, center: true }], items: [['desk', 1, 1, 6, 'floor'], ['bookshelf', 2, 1, 1, 'any'], ['plant', 1, 1, 1, 'any']] },
+    petshop: { C: 15, R: 10, wallStyle: 3, windows: 2, pets: ['cat', 'dog'], items: [['cage', 1, 1, 3, 'any'], ['shelf', 2, 1, 2, 'any'], ['plant', 1, 1, 1, 'any']] },
+    clinic:  { C: 14, R: 10, wallStyle: 2, windows: 2, pets: ['cat'], items: [['bed', 2, 2, 1, 'back'], ['shelf', 2, 1, 1, 'any'], ['cage', 1, 1, 1, 'any'], ['plant', 1, 1, 1, 'any']] },
+    cinema:  { C: 15, R: 11, wallStyle: 4, windows: 0, decor: [{ type: 'screen', y: 10, w: 140, h: 44, center: true }], items: [['seat', 1, 1, 8, 'floor'], ['plant', 1, 1, 2, 'any']] },
+    mall:    { C: 16, R: 11, wallStyle: 2, windows: 2, items: [['shelf', 2, 1, 3, 'any'], ['sofa', 2, 1, 1, 'floor'], ['plant', 1, 1, 3, 'any']] },
+    bank:    { C: 15, R: 10, wallStyle: 2, windows: 2, items: [['chest', 1, 1, 2, 'any'], ['desk', 1, 1, 2, 'floor'], ['plant', 1, 1, 2, 'any']] },
+    post:    { C: 14, R: 10, wallStyle: 2, windows: 2, items: [['shelf', 2, 1, 2, 'any'], ['chest', 1, 1, 2, 'any'], ['desk', 1, 1, 1, 'floor']] },
+    oddshop: { C: 14, R: 10, wallStyle: 0, windows: 0, pets: ['__strange__'], decor: [{ type: 'jars', y: 14, w: 76, h: 30, center: true }], items: [['shelf', 2, 1, 2, 'any'], ['cage', 1, 1, 2, 'any'], ['candles', 1, 1, 2, 'decor']] }
+  };
+
+  function buildBuildingMap(ctx) {
+    const type = ctx.type || 'cafe';
+    const spec = BUILDING_LAYOUTS[type] || BUILDING_LAYOUTS.cafe;
+    const C = spec.C;
+    const R = spec.R;
+    const W = C * TILE;
+    const H = R * TILE;
+    const WALL_H = 64;
+    const th = BUILDING_THEMES[type] || BUILDING_THEMES.cafe;
+    const accent = th.accents[0];
+    const rng = mulberry32((hashStr(`${type}:${ctx.id || type}`) ^ 0x51ed270b) >>> 0);
+    const doorX = Math.floor(C / 2);
+    const k = (x, y) => `${x},${y}`;
+    const solid = new Set();
+    for (let y = 0; y < R; y++) {
+      for (let x = 0; x < C; x++) {
+        if (x === 0 || x === C - 1 || y <= 1 || y === R - 1) solid.add(k(x, y));
+      }
+    }
+    solid.delete(k(doorX, R - 1));
+
+    const occ = new Set();
+    // коридор от двери к стойке — всегда свободен
+    for (let y = 2; y <= R - 2; y++) occ.add(k(doorX, y));
+    occ.add(k(doorX - 1, 4));
+    occ.add(k(doorX + 1, 4));
+
+    const objects = [];
+    const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
+    const shuffle = (arr) => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const free = (x, y, w, h) => {
+      if (x < 1 || y < 2 || x + w - 1 > C - 2 || y + h - 1 > R - 2) return false;
+      for (let yy = y; yy < y + h; yy++) {
+        for (let xx = x; xx < x + w; xx++) {
+          if (occ.has(k(xx, yy)) || solid.has(k(xx, yy))) return false;
+        }
+      }
+      return true;
+    };
+    const addObj = (type2, tx, ty, tw, thh, extra, isDecor) => {
+      const o = Object.assign({ type: type2, tx, ty, tw, th: thh }, extra || {});
+      objects.push(o);
+      for (let yy = ty; yy < ty + thh; yy++) {
+        for (let xx = tx; xx < tx + tw; xx++) {
+          occ.add(k(xx, yy));
+          if (!isDecor) solid.add(k(xx, yy));
+        }
+      }
+      return o;
+    };
+    const placeSomewhere = (type2, tw, thh, ys, extra, isDecor) => {
+      const xs = shuffle(range(1, C - 1 - tw));
+      for (const ty of ys) {
+        for (const tx of xs) {
+          if (free(tx, ty, tw, thh)) return addObj(type2, tx, ty, tw, thh, extra, isDecor);
+        }
+      }
+      return null;
+    };
+
+    // Стойка (или стол) в центре, за ней — NPC
+    const counterTw = spec.counterTw || 3;
+    const counterTx = doorX - Math.floor(counterTw / 2);
+    const counterObj = addObj('counter', counterTx, 3, counterTw, 1, { role: type });
+    const npcObj = addObj('npc', doorX, 2, 1, 1, { role: type });
+
+    // Мебель по типу заведения
+    const floorRows = shuffle(range(5, R - 2));
+    const backRows = shuffle([2, 3, 4].filter((y) => y <= R - 2)).concat(shuffle(range(5, R - 2)));
+    const anyRows = shuffle(range(2, R - 2));
+    let fire = null;
+    for (const [type2, tw, thh, count, zone] of spec.items || []) {
+      for (let i = 0; i < count; i++) {
+        const rows = zone === 'floor' ? floorRows : zone === 'back' ? backRows : anyRows;
+        const o = placeSomewhere(type2, tw, thh, rows, null, zone === 'decor');
+        if (o && type2 === 'stove') {
+          fire = { x: o.tx * TILE + 32, y: o.ty * TILE + 45, kind: 'stove' };
+        }
+      }
+    }
+
+    // Питомцы, которые гуляют по заведению (зоомагазин, ветклиника, лавка чудес)
+    const pets = [];
+    if (spec.pets) {
+      for (const p of spec.pets) {
+        if (p === '__strange__') {
+          const ids = shuffle(Object.keys(STRANGE_SPRITES)).slice(0, 4);
+          pets.push(...ids);
+        } else {
+          pets.push(p);
+        }
+      }
+    }
+
+    // Декор на стене (доска, экран, полка с банками) и окна
+    const wallDecor = [];
+    const wallBusy = [];
+    for (const d of spec.decor || []) {
+      const x = d.center ? Math.round((W - d.w) / 2) : d.x;
+      wallDecor.push({ type: d.type, x, y: d.y, w: d.w, h: d.h, variant: Math.floor(rng() * 3) });
+      wallBusy.push([x - 8, x + d.w + 8]);
+    }
+    const slotXs = [26, Math.round(W / 2 - 26), W - 80];
+    const windows = [];
+    const wantWindows = spec.windows === undefined ? 2 : spec.windows;
+    for (const sx of shuffle(slotXs)) {
+      if (windows.length >= wantWindows) break;
+      if (wallBusy.some(([a, b]) => sx < b && sx + 52 > a)) continue;
+      if (windows.some((w) => Math.abs(w.x - sx) < 60)) continue;
+      windows.push({ x: sx, y: 10, w: 52, h: 40 });
+    }
+    windows.sort((a, b) => a.x - b.x);
+
+    const rugW = 112;
+    const rugH = 48;
+    const rug = {
+      x: Math.round((W - rugW) / 2),
+      y: Math.round((R - 1) * TILE - 16 - rugH),
+      w: rugW,
+      h: rugH,
+      variant: Math.floor(rng() * 3)
+    };
+
+    return {
+      kind: 'building', buildingType: type, plot: (hashStr(type) % 89) + 1, level: 1, wallStyle: spec.wallStyle || 1,
+      C, R, W, H, WALL_H, th, accent, doorX, solid, objects, wallDecor, windows, rug, bowls: [],
+      chandelier: type === 'mall' ? { x: Math.round(W / 2), y: 0 } : null,
+      fire, searchObj: null, upgradeObj: null, table: null, secretObj: null, counterObj, npcObj, pets,
       spawn: { x: (doorX + 0.5) * TILE, y: (R - 2) * TILE + 22 },
       door: { x: (doorX + 0.5) * TILE, y: (R - 1) * TILE + 16 }
     };
@@ -2426,6 +3197,77 @@
       r(x + 22, y + 10, 9, 10, '#c9cfdb');
       r(x + 24, y + 6, 5, 4, '#c9cfdb');
       r(x + 23, y + 19, 7, 2, '#9aa3b5');
+    } else if (d.type === 'cobweb') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(220,225,240,.42)';
+      ctx.lineWidth = 1;
+      for (const a of [0.32, 0.62, 0.92]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + d.w * a, y + d.h * a);
+        ctx.stroke();
+      }
+      for (const kk of [0.34, 0.64, 0.94]) {
+        ctx.beginPath();
+        ctx.moveTo(x + d.w * kk, y);
+        ctx.lineTo(x + d.w * kk * 0.72, y + d.h * kk * 0.72);
+        ctx.lineTo(x, y + d.h * kk);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (d.type === 'runes') {
+      r(x, y, d.w, d.h, '#241a3a');
+      r(x + 2, y + 2, d.w - 4, d.h - 4, '#3a2f5e');
+      const glyphs = ['#7ef0ff', '#c9a2ff', '#ff92b3', '#ffcc66', '#7ef0ff'];
+      for (let i = 0; i < 5; i++) {
+        const gx = x + 8 + i * 11;
+        const col = glyphs[i];
+        r(gx, y + 7, 2, 12, col);
+        r(gx + 3, y + 9, 4, 2, col);
+        r(gx + 3, y + 15, 4, 2, col);
+        r(gx, y + 11, 5, 2, col);
+      }
+    } else if (d.type === 'board') {
+      r(x - 4, y - 4, d.w + 8, d.h + 8, '#6b4a30');
+      r(x - 4, y - 4, d.w + 8, 3, '#8a6444');
+      r(x, y, d.w, d.h, '#2f4a3a');
+      r(x + 2, y + 2, d.w - 4, d.h - 4, '#355445');
+      r(x + 8, y + 9, 14, 2, '#e9efff');
+      r(x + 8, y + 15, 8, 2, '#e9efff');
+      r(x + 20, y + 15, 8, 2, '#e9efff');
+      r(x + 34, y + 9, 10, 2, '#ffd166');
+      r(x + 34, y + 15, 10, 2, '#ffd166');
+      r(x + 50, y + 12, 12, 2, '#e9efff');
+      r(x + 8, y + 25, 30, 2, '#93a5c6');
+      r(x + 8, y + 30, 20, 2, '#93a5c6');
+      r(x + 70, y + 26, 18, 2, '#ff92b3');
+      r(x + d.w - 16, y + d.h - 8, 10, 3, '#e9efff');
+    } else if (d.type === 'screen') {
+      r(x - 5, y - 5, d.w + 10, d.h + 10, '#1a1428');
+      r(x - 2, y - 2, d.w + 4, d.h + 4, '#2a2233');
+      r(x, y, d.w, d.h, '#7ec8ff');
+      r(x, y, d.w, 12, '#9ad6ff');
+      r(x, y + d.h - 16, d.w, 16, '#2f6f55');
+      r(x, y + d.h - 22, d.w, 6, '#3f8f62');
+      r(x + d.w - 26, y + 7, 11, 11, '#ffe08a');
+      r(x + 18, y + d.h - 34, 12, 18, '#ff92b3');
+      r(x + 21, y + d.h - 40, 6, 6, '#f0c39a');
+      r(x + 54, y + d.h - 30, 10, 14, '#7f6bd6');
+      r(x + 57, y + d.h - 35, 4, 5, '#f0c39a');
+      r(x + 92, y + d.h - 28, 9, 12, '#7ee29a');
+      for (let yy = y + 3; yy < y + d.h; yy += 6) r(x, yy, d.w, 1, 'rgba(0,0,0,.12)');
+    } else if (d.type === 'jars') {
+      r(x, y + d.h - 4, d.w, 4, th.woodDark);
+      r(x, y + d.h - 4, d.w, 1, th.woodLight);
+      const cols = ['#c9a2ff', '#7ef0ff', '#ff92b3', '#ffcc66'];
+      for (let i = 0; i < 4; i++) {
+        const jx = x + 5 + i * 18;
+        r(jx, y + 9, 12, 16, '#2a2244');
+        r(jx + 1, y + 10, 10, 14, cols[i]);
+        r(jx + 3, y + 13, 3, 4, 'rgba(255,255,255,.5)');
+        r(jx + 2, y + 6, 8, 4, '#9aa3b5');
+        r(jx + 4, y + 3, 4, 3, '#c9cfdb');
+      }
     }
   }
 
@@ -2618,6 +3460,230 @@
       r(x + 20, y + 8, 2, 10, '#d9cdb4');
       r(x + 5, y + 6, 2, 9, th.woodDark);
       r(x + 3, y + 4, 7, 4, '#c9cfdb');
+    } else if (o.type === 'hatch') {
+      // потайной люк в полу
+      r(x + 2, y + 28, 28, 3, 'rgba(0,0,0,.28)');
+      r(x + 2, y + 6, 28, 24, '#3a2a22');
+      r(x + 2, y + 6, 28, 2, '#6b5140');
+      r(x + 4, y + 9, 24, 19, '#120c1e');
+      r(x + 5, y + 10, 22, 2, '#0a0712');
+      r(x + 6, y + 13, 20, 2, '#3a2463');
+      r(x + 6, y + 17, 20, 2, '#4a2f7a');
+      r(x + 6, y + 21, 20, 2, '#2f1f4f');
+      // лесенка вниз
+      r(x + 8, y + 10, 2, 18, '#6b5a9a');
+      r(x + 22, y + 10, 2, 18, '#6b5a9a');
+      r(x + 10, y + 14, 12, 2, '#8a76b8');
+      r(x + 10, y + 20, 12, 2, '#8a76b8');
+      r(x + 10, y + 25, 12, 2, '#6b5a9a');
+      // ручка-кольцо
+      r(x + 14, y + 5, 5, 3, '#c9a24a');
+      r(x + 13, y + 3, 7, 2, '#ffd166');
+      r(x + 15, y + 6, 3, 2, '#8a6a2a');
+      // заклёпки
+      r(x + 4, y + 8, 2, 2, '#9aa3b5'); r(x + 26, y + 8, 2, 2, '#9aa3b5');
+      r(x + 4, y + 26, 2, 2, '#9aa3b5'); r(x + 26, y + 26, 2, 2, '#9aa3b5');
+      // фиолетовое свечение из щели
+      r(x + 12, y + 15, 4, 3, 'rgba(201,162,255,.55)');
+      r(x + 17, y + 22, 3, 2, 'rgba(126,240,255,.45)');
+    } else if (o.type === 'altar') {
+      // алтарь с головоломкой в потайной комнате (2×1)
+      const cx = x + w / 2;
+      r(x + 6, y + 28, w - 12, 4, 'rgba(0,0,0,.3)');
+      r(x + 4, y + 11, w - 8, 19, '#3b3156');
+      r(x + 4, y + 11, w - 8, 3, '#5e5182');
+      r(x + 8, y + 16, w - 16, 11, '#241d3d');
+      // огоньки на передней панели
+      const lights = ['#c9a2ff', '#7ef0ff', '#ff92b3', '#ffcc66'];
+      for (let i = 0; i < 6; i++) {
+        const lx = x + 11 + i * 7;
+        const col = lights[(i + (o.tx || 0)) % lights.length];
+        r(lx, y + 18, 5, 5, col);
+        r(lx + 1, y + 19, 2, 2, 'rgba(255,255,255,.6)');
+      }
+      // столешница
+      r(x + 2, y + 5, w - 4, 8, '#4a3f6e');
+      r(x + 2, y + 5, w - 4, 2, '#6b5a9a');
+      r(x + 2, y + 11, w - 4, 2, '#2a2244');
+      // два шара-оракула
+      r(x + 11, y - 1, 9, 9, '#c9a2ff');
+      r(x + 13, y, 3, 3, '#f3ecff');
+      r(x + 11, y + 7, 9, 2, '#7a5ab8');
+      r(x + w - 20, y - 1, 9, 9, '#7ef0ff');
+      r(x + w - 18, y, 3, 3, '#e9fffb');
+      r(x + w - 20, y + 7, 9, 2, '#3fa0b8');
+      // руны на основании
+      r(cx - 10, y + 14, 4, 2, '#ffcc66');
+      r(cx - 4, y + 13, 2, 4, '#ffcc66');
+      r(cx + 1, y + 14, 4, 2, '#ffcc66');
+      r(cx + 7, y + 13, 2, 4, '#ffcc66');
+    } else if (o.type === 'counter') {
+      // стойка заведения (3×1)
+      const role = o.role || 'shop';
+      r(x + 2, y + 28, w - 4, 4, 'rgba(0,0,0,.26)');
+      r(x + 2, y + 11, w - 4, 17, th.wood);
+      r(x + 2, y + 11, w - 4, 3, th.woodLight);
+      r(x + 2, y + 25, w - 4, 3, th.woodDark);
+      for (let px = x + 10; px < x + w - 8; px += 16) r(px, y + 15, 2, 9, th.woodDark);
+      r(x, y + 4, w, 8, th.woodLight);
+      r(x, y + 4, w, 2, 'rgba(255,255,255,.28)');
+      r(x, y + 11, w, 2, th.woodDark);
+      // касса
+      r(x + w - 24, y - 2, 15, 8, '#c9cfdb');
+      r(x + w - 22, y, 11, 3, '#7ec8ff');
+      r(x + w - 20, y + 4, 7, 2, '#7d8699');
+      r(x + w - 18, y - 5, 3, 3, '#9aa3b5');
+      // тематические предметы на стойке
+      const ix = x + 10;
+      if (role === 'cafe') {
+        r(ix, y - 3, 9, 7, '#9aa3b5'); r(ix + 1, y - 1, 7, 4, '#3a2a22'); r(ix + 2, y + 4, 5, 2, '#7d8699'); r(ix + 11, y, 5, 4, '#f3ead8'); r(ix + 12, y + 1, 3, 2, '#6b4a30');
+      } else if (role === 'bakery') {
+        r(ix, y - 1, 8, 5, '#d99a3a'); r(ix + 1, y - 3, 6, 3, '#f0b85a'); r(ix + 10, y - 1, 10, 5, '#c97a2a'); r(ix + 12, y - 2, 2, 1, '#f3ead8'); r(ix + 15, y - 2, 2, 1, '#f3ead8');
+      } else if (role === 'shop') {
+        r(ix, y - 4, 8, 8, '#ff8fa3'); r(ix + 2, y - 6, 4, 3, '#ffd166'); r(ix + 11, y - 2, 9, 6, '#7ec8ff'); r(ix + 14, y - 2, 2, 6, '#f3ead8');
+      } else if (role === 'library') {
+        r(ix, y - 3, 12, 3, '#b5462f'); r(ix + 1, y - 6, 11, 3, '#3fa0a8'); r(ix + 2, y - 8, 8, 2, '#ffcc66'); r(ix + 15, y - 5, 5, 9, '#ffd166'); r(ix + 16, y - 2, 3, 4, '#fff3c4');
+      } else if (role === 'school') {
+        r(ix, y - 2, 7, 6, '#c94a4a'); r(ix + 2, y - 4, 3, 2, '#3f8f52'); r(ix + 10, y - 2, 12, 3, '#f3ead8'); r(ix + 10, y - 5, 12, 3, '#7ec8ff');
+      } else if (role === 'petshop') {
+        r(ix, y - 1, 10, 5, '#e9fffb'); r(ix + 1, y, 8, 3, '#7ec8ff'); r(ix + 3, y + 1, 2, 2, '#ff8fa3'); r(ix + 12, y - 4, 7, 8, '#ffcc66'); r(ix + 14, y - 1, 3, 3, '#8a5a3a');
+      } else if (role === 'clinic') {
+        r(ix, y - 4, 11, 9, '#ffffff'); r(ix + 4, y - 2, 3, 5, '#e05a5a'); r(ix + 3, y - 1, 5, 3, '#e05a5a');
+      } else if (role === 'cinema') {
+        r(ix, y - 5, 8, 9, '#f3ead8'); r(ix, y - 5, 8, 2, '#ff6b6b'); r(ix + 2, y - 3, 2, 2, '#ffcc66'); r(ix + 4, y - 3, 2, 2, '#ffcc66'); r(ix + 11, y - 2, 6, 6, '#ffcc66'); r(ix + 12, y - 1, 4, 2, '#fff3c4');
+      } else if (role === 'mall') {
+        r(ix, y - 2, 8, 7, '#bf8fbf'); r(ix + 2, y - 5, 4, 3, '#bf8fbf'); r(ix + 11, y - 3, 7, 8, '#ffcc66'); r(ix + 13, y - 6, 3, 3, '#ffcc66');
+      } else if (role === 'bank') {
+        r(ix, y - 1, 6, 5, '#ffd166'); r(ix + 1, y - 4, 6, 4, '#ffd166'); r(ix + 9, y - 2, 6, 6, '#c9a24a'); r(ix + 11, y - 5, 2, 3, '#ffd166'); r(ix + 15, y - 1, 8, 5, '#f3ead8'); r(ix + 17, y, 4, 3, '#7ee29a');
+      } else if (role === 'post') {
+        r(ix, y - 2, 11, 7, '#f3ead8'); r(ix + 1, y - 1, 9, 1, '#c9b27a'); r(ix + 5, y - 2, 1, 3, '#c9b27a'); r(ix + 14, y - 3, 9, 8, '#c9a26a'); r(ix + 16, y - 3, 5, 1, '#8a6a3a');
+      } else if (role === 'oddshop') {
+        r(ix, y - 6, 9, 10, '#2a2244'); r(ix + 1, y - 5, 7, 8, '#c9a2ff'); r(ix + 2, y - 4, 2, 3, 'rgba(255,255,255,.55)'); r(ix + 3, y + 2, 3, 2, '#6b5a9a');
+        r(ix + 12, y - 2, 5, 7, '#7ef0ff'); r(ix + 13, y - 5, 3, 3, '#e9fffb'); r(ix + 19, y - 1, 5, 6, '#ff92b3'); r(ix + 21, y - 4, 2, 3, '#ffcc66');
+      }
+    } else if (o.type === 'npc') {
+      // житель за стойкой
+      const look = NPC_LOOKS[o.role] || NPC_LOOKS.cafe;
+      const cx = x + 16;
+      const skin = '#f0c39a';
+      r(cx - 9, y + 29, 18, 3, 'rgba(0,0,0,.25)');
+      r(cx - 6, y + 23, 5, 8, '#3b3350');
+      r(cx + 1, y + 23, 5, 8, '#3b3350');
+      r(cx - 8, y + 11, 16, 13, look.shirt);
+      r(cx - 8, y + 11, 16, 2, 'rgba(255,255,255,.22)');
+      r(cx - 8, y + 21, 16, 3, 'rgba(0,0,0,.18)');
+      if (look.apron) {
+        r(cx - 5, y + 15, 10, 9, look.apron);
+        r(cx - 5, y + 15, 10, 2, 'rgba(0,0,0,.12)');
+      }
+      r(cx - 11, y + 12, 4, 9, look.shirt);
+      r(cx + 7, y + 12, 4, 9, look.shirt);
+      r(cx - 11, y + 20, 4, 3, skin);
+      r(cx + 7, y + 20, 4, 3, skin);
+      r(cx - 7, y + 1, 14, 11, skin);
+      r(cx - 7, y + 10, 14, 2, '#d9a377');
+      r(cx - 7, y, 14, 4, look.hair);
+      r(cx - 8, y + 1, 2, 6, look.hair);
+      r(cx + 6, y + 1, 2, 6, look.hair);
+      r(cx - 4, y + 5, 2, 2, '#2a2233');
+      r(cx + 2, y + 5, 2, 2, '#2a2233');
+      r(cx - 2, y + 8, 4, 1, '#b06a5a');
+      if (look.hat) {
+        r(cx - 8, y - 3, 16, 4, look.hat);
+        r(cx - 5, y - 6, 10, 3, look.hat);
+        r(cx - 5, y - 6, 10, 1, 'rgba(255,255,255,.25)');
+      }
+    } else if (o.type === 'cafeTable') {
+      r(x + 6, y + 28, 20, 3, 'rgba(0,0,0,.22)');
+      r(x + 15, y + 19, 3, 10, th.woodDark);
+      r(x + 10, y + 26, 12, 3, th.woodDark);
+      r(x + 4, y + 9, 24, 11, th.wood);
+      r(x + 6, y + 6, 20, 4, th.woodLight);
+      r(x + 4, y + 9, 24, 2, 'rgba(255,255,255,.22)');
+      r(x + 4, y + 18, 24, 2, th.woodDark);
+      r(x + 8, y + 2, 6, 6, '#f3ead8');
+      r(x + 9, y + 3, 4, 2, '#6b4a30');
+      r(x + 14, y + 4, 2, 3, '#f3ead8');
+      r(x + 19, y + 3, 5, 5, accent);
+      r(x + 20, y + 4, 3, 1, 'rgba(255,255,255,.45)');
+      r(x + 10, y - 2, 2, 2, 'rgba(255,255,255,.35)');
+    } else if (o.type === 'shelf') {
+      r(x + 4, y + 28, 56, 4, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 2, 56, 27, th.woodDark);
+      r(x + 4, y + 2, 56, 3, th.woodLight);
+      r(x + 7, y + 5, 50, 21, '#3a2a22');
+      r(x + 7, y + 15, 50, 2, th.woodDark);
+      const cols = ['#ff6b6b', '#ffcc66', '#7ee29a', '#7ec8ff', '#c9a2ff', '#ff9f6b', '#ff92b3'];
+      for (let row = 0; row < 2; row++) {
+        for (let i = 0; i < 7; i++) {
+          const bh = 6 + (hash(i * 3 + row * 5, map.plot + 5) % 4);
+          const bw = 4 + (hash(i + row * 7, 9) % 2);
+          const bx = x + 9 + i * 7;
+          const by = y + 5 + row * 10 + (9 - bh);
+          r(bx, by, bw, bh, cols[(i + row * 2 + map.plot) % cols.length]);
+          r(bx, by, bw, 1, 'rgba(255,255,255,.32)');
+        }
+      }
+      r(x + 5, y + 26, 4, 4, th.woodDark);
+      r(x + 55, y + 26, 4, 4, th.woodDark);
+    } else if (o.type === 'desk') {
+      r(x + 4, y + 27, 24, 3, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 13, 24, 5, th.woodLight);
+      r(x + 4, y + 13, 24, 2, 'rgba(255,255,255,.25)');
+      r(x + 5, y + 18, 4, 10, th.woodDark);
+      r(x + 23, y + 18, 4, 10, th.woodDark);
+      r(x + 5, y + 18, 22, 6, th.wood);
+      r(x + 9, y + 8, 15, 5, '#f3ead8');
+      r(x + 9, y + 8, 15, 1, '#ffffff');
+      r(x + 11, y + 10, 5, 1, '#c9b27a');
+      r(x + 17, y + 10, 5, 1, '#c9b27a');
+      r(x + 20, y + 5, 3, 8, accent);
+      r(x + 21, y + 3, 1, 3, '#3a2a22');
+    } else if (o.type === 'seat') {
+      r(x + 5, y + 28, 22, 3, 'rgba(0,0,0,.25)');
+      r(x + 6, y + 2, 20, 18, '#8a2f3a');
+      r(x + 6, y + 2, 20, 3, '#b5462f');
+      r(x + 8, y + 4, 16, 2, 'rgba(255,255,255,.14)');
+      r(x + 4, y + 18, 24, 8, '#b5462f');
+      r(x + 4, y + 18, 24, 2, '#d96a5a');
+      r(x + 4, y + 24, 24, 2, '#7a2530');
+      r(x + 3, y + 12, 4, 11, '#5a1c26');
+      r(x + 25, y + 12, 4, 11, '#5a1c26');
+      r(x + 7, y + 27, 3, 4, '#3a141c');
+      r(x + 22, y + 27, 3, 4, '#3a141c');
+    } else if (o.type === 'cage') {
+      r(x + 4, y + 28, 24, 3, 'rgba(0,0,0,.22)');
+      r(x + 4, y + 24, 24, 4, '#7d8699');
+      r(x + 5, y + 22, 22, 3, '#aab2c2');
+      r(x + 7, y + 14, 9, 7, '#e0a13a');
+      r(x + 8, y + 11, 3, 3, '#e0a13a');
+      r(x + 12, y + 11, 3, 3, '#e0a13a');
+      r(x + 9, y + 16, 2, 2, '#3a2a22');
+      r(x + 13, y + 16, 2, 2, '#3a2a22');
+      r(x + 19, y + 17, 6, 4, '#f3ead8');
+      r(x + 20, y + 18, 4, 2, '#7ec8ff');
+      r(x + 5, y + 6, 2, 18, '#c9cfdb');
+      r(x + 25, y + 6, 2, 18, '#c9cfdb');
+      for (let i = 0; i < 5; i++) r(x + 9 + i * 4, y + 6, 2, 18, '#9aa3b5');
+      r(x + 4, y + 4, 24, 4, '#c9cfdb');
+      r(x + 4, y + 4, 24, 1, '#e9eef5');
+      r(x + 13, y, 6, 4, '#9aa3b5');
+    } else if (o.type === 'candles') {
+      r(x + 7, y + 27, 18, 3, 'rgba(0,0,0,.25)');
+      r(x + 8, y + 15, 5, 12, '#e9dcc2');
+      r(x + 8, y + 15, 5, 2, '#fff7e0');
+      r(x + 8, y + 19, 2, 3, '#fff7e0');
+      r(x + 10, y + 8, 2, 6, '#ffcc66');
+      r(x + 9, y + 5, 4, 4, '#ffe08a');
+      r(x + 15, y + 11, 5, 16, '#f3ead8');
+      r(x + 15, y + 11, 5, 2, '#ffffff');
+      r(x + 15, y + 16, 2, 3, '#ffffff');
+      r(x + 17, y + 4, 2, 6, '#ffcc66');
+      r(x + 16, y + 1, 4, 4, '#ffe08a');
+      r(x + 21, y + 19, 4, 8, '#c9a2ff');
+      r(x + 21, y + 19, 4, 1, '#e6d4ff');
+      r(x + 23, y + 14, 2, 4, '#ffcc66');
+      r(x + 22, y + 11, 4, 4, '#ffe08a');
     }
   }
 
@@ -2679,6 +3745,7 @@
   function renderHouseStatic(map) {
     const { W, H, C, R, WALL_H, th, accent, doorX } = map;
     const level = map.level;
+    const wallStyle = map.wallStyle !== undefined ? map.wallStyle : level;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -2687,13 +3754,27 @@
 
     // ---- задняя стена ----
     r(0, 0, W, WALL_H, th.wall);
-    if (level === 1) {
+    if (wallStyle === 0) {
+      // тёмная каменная кладка (потайная комната, лавка чудес)
+      for (let y = 0, row = 0; y < WALL_H - 16; y += 13, row++) {
+        r(0, y, W, 1, th.wallDark);
+        r(0, y + 1, W, 2, th.wallLight);
+        r(0, y + 12, W, 1, th.wallDark);
+        for (let x = -((row % 2) * 18); x < W; x += 36) r(x + 17, y, 2, 12, th.wallDark);
+      }
+      r(0, WALL_H - 16, W, 16, th.wallDark);
+      r(0, WALL_H - 17, W, 1, th.wallLight);
+      for (let x = 10; x < W; x += 28) {
+        const n = hash(x, map.plot + 7) % 4;
+        if (n === 0) r(x, 9 + (hash(x, 3) % 20), 3, 3, th.wallLight);
+      }
+    } else if (wallStyle === 1) {
       for (let y = 0; y < WALL_H; y += 12) {
         r(0, y, W, 2, th.wallDark);
         r(0, y + 2, W, 1, th.wallLight);
         for (let x = 10 + (((y / 12) | 0) % 2) * 14; x < W; x += 44) r(x, y + 4, 2, 5, th.wallDark);
       }
-    } else if (level === 2) {
+    } else if (wallStyle === 2) {
       for (let i = 0; i < 44; i++) {
         const hx = hash(i * 7 + 3, 11) % W;
         const hy = hash(i * 13 + 5, 29) % (WALL_H - 20);
@@ -2702,7 +3783,7 @@
       r(0, WALL_H - 16, W, 16, th.wallDark);
       r(0, WALL_H - 17, W, 1, th.wallLight);
       for (let x = 12; x < W; x += 24) r(x, WALL_H - 14, 2, 12, 'rgba(255,255,255,.08)');
-    } else if (level === 3) {
+    } else if (wallStyle === 3) {
       for (let x = 0; x < W; x += 16) r(x, 0, 2, WALL_H - 16, th.wallLight);
       r(0, WALL_H - 16, W, 16, th.wallDark);
       r(0, WALL_H - 17, W, 1, th.wallLight);

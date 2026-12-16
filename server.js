@@ -45,6 +45,35 @@ const PET_TYPES = {
   dragon: { label: 'Дракончик', cost: 140, names: ['Спиро', 'Рики', 'Драко', 'Уголёк'] }
 };
 
+// Странные питомцы: их не купить за обычные монеты — только в «Лавке чудес» за радужные монеты
+const STRANGE_PETS = {
+  duck:    { label: 'Кряк-Росток', cost: 1, desc: 'Утёнок, который носит на спине собственный огород.' },
+  ram:     { label: 'Кудрявый Рогалик', cost: 1, desc: 'Пушистый баран-пекарь. Пахнет корицей и булками.' },
+  dino:    { label: 'Бирюзовый Топотун', cost: 2, desc: 'Маленький динозаврик, который топает как целый отряд.' },
+  star:    { label: 'Звёздный Осьминожек', cost: 2, desc: 'Морская звезда, так и не решившая, сколько у неё ног.' },
+  bush:    { label: 'Кустик-Шуршун', cost: 2, desc: 'В его листьях живут три жука и одна очень важная улитка.' },
+  sand:    { label: 'Песочный Холмик', cost: 1, desc: 'Просыпается по ночам и тихо шуршит в углу.' },
+  grin:    { label: 'Гриб-Хохотун', cost: 2, desc: 'Смеётся над любой шуткой, даже если она не смешная.' },
+  sunfox:  { label: 'Сердечный Лисёнок', cost: 2, desc: 'Дарит сердечки всем, кто проходит мимо.' },
+  frog:    { label: 'Квакун-Глазастик', cost: 1, desc: 'Смотрит на мир огромными жёлтыми глазами.' },
+  bubbles: { label: 'Пузырьковый Дух', cost: 2, desc: 'Три пузыря, один характер. Иногда улетает.' },
+  worm:    { label: 'Червячок-Свистулька', cost: 1, desc: 'Свистит мелодии, которых никто не знает.' },
+  stump:   { label: 'Пень-Лесовик', cost: 3, desc: 'Самый старый житель города. Помнит всех.' },
+  leaf:    { label: 'Листик-Непоседа', cost: 2, desc: 'Прыгает с места на место, как осенний лист на ветру.' },
+  spiky:   { label: 'Солнышко-Колючка', cost: 2, desc: 'Колючий, но очень тёплый.' },
+  snapper: { label: 'Зубастик-Крикун', cost: 3, desc: 'Кричит от радости при виде каждого прохожего.' },
+  ghost:   { label: 'Свечка-Призрак', cost: 3, desc: 'Горит фиолетовым огоньком и совсем не страшный.' }
+};
+
+// Головоломки в потайных комнатах: чем лучше дом — тем сложнее поле
+const PUZZLE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const PUZZLE_CONFIG = {
+  1: { size: 3, presses: 3 },
+  2: { size: 3, presses: 5 },
+  3: { size: 4, presses: 6 },
+  4: { size: 4, presses: 8 }
+};
+
 const EXPLORE_SPOTS = {
   cafe: {
     label: 'Кафе', emoji: '☕', title: 'Пиксель-Кафе',
@@ -83,6 +112,7 @@ const ENTERABLE_BUILDINGS = [
   { id: 'cafe', type: 'cafe', name: 'Пиксель-Кафе', x: 11, y: 10, w: 4, h: 3 },
   { id: 'bakery', type: 'bakery', name: 'Пекарня «Крошка»', x: 16, y: 10, w: 4, h: 3 },
   { id: 'market', type: 'shop', name: 'Маркет', x: 21, y: 10, w: 2, h: 3 },
+  { id: 'oddshop', type: 'oddshop', name: 'Лавка чудес', x: 23, y: 10, w: 4, h: 3 },
   { id: 'library', type: 'library', name: 'Библиотека', x: 27, y: 10, w: 4, h: 3 },
   { id: 'school', type: 'school', name: 'Школа', x: 32, y: 10, w: 5, h: 3 },
   { id: 'petshop', type: 'petshop', name: 'Зоомагазин', x: 43, y: 10, w: 4, h: 3 },
@@ -148,6 +178,11 @@ const INTERIORS = {
     emoji: '📮', title: 'Почта',
     desc: 'Стопки конвертов, марки и старый почтовый ящик. Пахнет бумагой.',
     action: { label: '✉️ Разобрать старые письма', kind: 'hint', cooldown: 15 }
+  },
+  oddshop: {
+    emoji: '🔮', title: 'Лавка чудес',
+    desc: 'Тёмная лавка между маркетом и библиотекой: на полках светятся банки, а в воздухе пахнет радугой и загадками. Здесь продают странных питомцев за радужные монеты.',
+    action: { label: '🔮 Позвать хозяина лавки', kind: 'strange' }
   }
 };
 
@@ -280,14 +315,18 @@ function ensureUser(tgUser) {
       id,
       name: String(tgUser.first_name || tgUser.username || 'Житель').slice(0, 32),
       coins: 60,
+      rainbow: 0,
       houseLevel: 1,
       pets: [{ id: 'p1', type: 'cat', name: 'Мурка' }],
+      strangePets: [],
       secrets: [],
       x: home.x,
       y: home.y + 2,
       plot,
       redeemed: [],
       lastInterior: 0,
+      puzzleDone: {},
+      puzzle: null,
       createdAt: Date.now(),
       lastSeen: Date.now()
     };
@@ -295,6 +334,10 @@ function ensureUser(tgUser) {
     saveDb();
   }
   if (!Array.isArray(user.redeemed)) user.redeemed = [];
+  if (typeof user.rainbow !== 'number') user.rainbow = 0;
+  if (!Array.isArray(user.strangePets)) user.strangePets = [];
+  if (!user.puzzleDone || typeof user.puzzleDone !== 'object') user.puzzleDone = {};
+  if (user.puzzle === undefined) user.puzzle = null;
   user.lastSeen = Date.now();
   return user;
 }
@@ -304,8 +347,10 @@ function publicUser(user) {
     id: user.id,
     name: user.name,
     coins: user.coins,
+    rainbow: user.rainbow || 0,
     houseLevel: user.houseLevel,
     pets: user.pets,
+    strangePets: user.strangePets || [],
     secrets: user.secrets.length,
     x: user.x,
     y: user.y,
@@ -314,13 +359,17 @@ function publicUser(user) {
   };
 }
 
+function allPetTypes(user) {
+  return user.pets.map((p) => p.type).concat(user.strangePets || []);
+}
+
 function residentsList() {
   return Object.values(db.users).map((u) => ({
     id: u.id,
     name: u.name,
     plot: u.plot,
     level: u.houseLevel,
-    pets: u.pets.map((p) => p.type)
+    pets: allPetTypes(u)
   }));
 }
 
@@ -329,6 +378,8 @@ function cityFor(user) {
     width: CITY_WIDTH,
     height: CITY_HEIGHT,
     shop: PET_TYPES,
+    strange: STRANGE_PETS,
+    puzzle: { cooldown: PUZZLE_COOLDOWN_MS / 1000, config: PUZZLE_CONFIG },
     houseCosts: [0, 60, 120, 180],
     plots: PLOTS.map((p, index) => ({ ...p, index })),
     secrets: SECRETS.map((s) => ({
@@ -383,6 +434,8 @@ function houseInfo(plotIndex, owner, viewer) {
   const level = Math.max(1, Math.min(4, owner.houseLevel || 1));
   const spec = HOUSE_LEVELS[level];
   const isOwn = owner.id === viewer.id;
+  const cfg = PUZZLE_CONFIG[level];
+  const pz = puzzleStatus(viewer, plotIndex);
   return {
     plot: plotIndex,
     mapSeed: plotIndex * 131 + 17,
@@ -394,12 +447,67 @@ function houseInfo(plotIndex, owner, viewer) {
     title: isOwn ? 'Мой дом' : `Дом: ${owner.name}`,
     levelTitle: spec.title,
     desc: spec.desc,
-    pets: owner.pets.map((p) => p.type),
-    petNames: owner.pets.map((p) => p.name),
+    pets: allPetTypes(owner),
+    petNames: owner.pets.map((p) => p.name).concat((owner.strangePets || []).map((id) => (STRANGE_PETS[id] && STRANGE_PETS[id].label) || 'Странный питомец')),
+    puzzle: {
+      level,
+      size: cfg.size,
+      presses: cfg.presses,
+      reward: 1,
+      cooldown: Math.round(PUZZLE_COOLDOWN_MS / 1000),
+      available: pz.available,
+      nextIn: pz.nextIn
+    },
     action: isOwn
       ? { label: spec.action.label, kind: 'house', cooldown: spec.action.cooldown }
       : { label: '🐾 Погладить питомцев', kind: 'visit', cooldown: 0 }
   };
+}
+
+// ---------- Головоломка «Погаси огоньки» (Lights Out) ----------
+function toggleLights(board, size, idx) {
+  const x = idx % size;
+  const y = Math.floor(idx / size);
+  const flip = (xx, yy) => {
+    if (xx >= 0 && yy >= 0 && xx < size && yy < size) board[yy * size + xx] ^= 1;
+  };
+  flip(x, y);
+  flip(x - 1, y);
+  flip(x + 1, y);
+  flip(x, y - 1);
+  flip(x, y + 1);
+}
+
+function generatePuzzle(size, presses) {
+  const total = size * size;
+  let board = new Array(total).fill(0);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    board = new Array(total).fill(0);
+    const cells = Array.from({ length: total }, (_, i) => i);
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+    for (const idx of cells.slice(0, Math.min(presses, total))) toggleLights(board, size, idx);
+    if (board.some((v) => v === 1)) break;
+  }
+  return board;
+}
+
+function puzzleStatus(user, plotIndex) {
+  const last = (user.puzzleDone && user.puzzleDone[plotIndex]) || 0;
+  const nextIn = Math.max(0, Math.ceil((PUZZLE_COOLDOWN_MS - (Date.now() - last)) / 1000));
+  return { nextIn, available: nextIn <= 0 };
+}
+
+function formatDuration(sec) {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s} сек.`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} мин.`;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return mm ? `${h} ч ${mm} мин` : `${h} ч`;
 }
 
 function getUserFromRequest(req) {
@@ -469,7 +577,7 @@ app.get('/api/players', (req, res) => {
       .filter((u) => u.id !== user.id)
       .map((u) => ({
         id: u.id, name: u.name, x: u.x, y: u.y, plot: u.plot,
-        houseLevel: u.houseLevel, pets: u.pets.map((p) => p.type)
+        houseLevel: u.houseLevel, pets: allPetTypes(u)
       })),
     residents: residentsList(),
     feed: db.feed.slice(0, 20)
@@ -563,6 +671,107 @@ app.post('/api/house/action', (req, res) => {
   });
 });
 
+// ---------- Потайная комната: головоломка за радужную монету ----------
+function puzzleContext(req, res) {
+  const user = getUserFromRequest(req);
+  if (!user) { res.status(401).json({ error: 'Unauthorized' }); return null; }
+  const plotIndex = Number(req.body?.plot);
+  const plot = Number.isInteger(plotIndex) ? PLOTS[plotIndex] : null;
+  if (!plot) { res.status(404).json({ error: 'Участок не найден' }); return null; }
+  if (distanceToBuilding(user, plotRect(plot)) > 2) {
+    res.status(400).json({ error: 'Ты уже не у двери дома' });
+    return null;
+  }
+  const owner = houseOwnerFor(plotIndex, user);
+  if (!owner) { res.status(404).json({ error: 'Этот дом пока пустует' }); return null; }
+  return { user, plotIndex, plot, owner };
+}
+
+app.post('/api/house/puzzle/start', (req, res) => {
+  const ctx = puzzleContext(req, res);
+  if (!ctx) return;
+  const { user, plotIndex, owner } = ctx;
+  const ps = puzzleStatus(user, plotIndex);
+  if (!ps.available) {
+    return res.status(429).json({
+      error: `Головоломка уже разгадана. Возвращайся через ${formatDuration(ps.nextIn)}.`,
+      cooldown: ps.nextIn
+    });
+  }
+  const level = Math.max(1, Math.min(4, owner.houseLevel || 1));
+  const cfg = PUZZLE_CONFIG[level];
+  const board = generatePuzzle(cfg.size, cfg.presses);
+  const id = `pz-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+  user.puzzle = { id, plot: plotIndex, size: cfg.size, board };
+  saveDb();
+  res.json({
+    ok: true,
+    puzzle: { id, plot: plotIndex, level, size: cfg.size, board, reward: 1, presses: cfg.presses }
+  });
+});
+
+app.post('/api/house/puzzle/solve', (req, res) => {
+  const ctx = puzzleContext(req, res);
+  if (!ctx) return;
+  const { user, plotIndex } = ctx;
+  const active = user.puzzle;
+  if (!active || active.id !== String(req.body?.id || '') || active.plot !== plotIndex) {
+    return res.status(400).json({ error: 'Головоломка устарела — открой её заново' });
+  }
+  const ps = puzzleStatus(user, plotIndex);
+  if (!ps.available) {
+    return res.status(429).json({
+      error: `Головоломка уже разгадана. Возвращайся через ${formatDuration(ps.nextIn)}.`,
+      cooldown: ps.nextIn
+    });
+  }
+  const moves = Array.isArray(req.body?.moves) ? req.body.moves.slice(0, 64) : [];
+  const board = active.board.slice();
+  for (const raw of moves) {
+    const idx = Number(raw);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= board.length) continue;
+    toggleLights(board, active.size, idx);
+  }
+  if (board.some((v) => v !== 0)) {
+    return res.status(400).json({ error: 'Пока не все огоньки погашены', board });
+  }
+  user.rainbow = (user.rainbow || 0) + 1;
+  user.puzzleDone[plotIndex] = Date.now();
+  user.puzzle = null;
+  db.feed.unshift({
+    kind: 'puzzle',
+    name: user.name,
+    text: 'разгадал(а) головоломку в потайной комнате и получил(а) 🌈 радужную монету!',
+    at: Date.now()
+  });
+  db.feed = db.feed.slice(0, 50);
+  saveDb();
+  res.json({ ok: true, reward: 1, rainbow: user.rainbow, text: 'Все огоньки погасли! Ты получаешь 🌈 радужную монету!' });
+});
+
+// ---------- Лавка чудес: покупка странных питомцев за радужные монеты ----------
+app.post('/api/strange/buy', (req, res) => {
+  const user = getUserFromRequest(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const id = String(req.body?.id || '');
+  const spec = STRANGE_PETS[id];
+  if (!spec) return res.status(404).json({ error: 'Такого странного питомца нет' });
+  if ((user.strangePets || []).includes(id)) return res.status(400).json({ error: 'Этот питомец уже живёт у тебя' });
+  const rainbow = user.rainbow || 0;
+  if (rainbow < spec.cost) {
+    return res.status(400).json({ error: `Нужно ${spec.cost} 🌈 радужных монет`, rainbow });
+  }
+  user.rainbow = rainbow - spec.cost;
+  user.strangePets.push(id);
+  saveDb();
+  res.json({
+    ok: true,
+    pet: { id, type: id, name: spec.label },
+    rainbow: user.rainbow,
+    strangePets: user.strangePets
+  });
+});
+
 app.post('/api/pet', (req, res) => {
   const user = getUserFromRequest(req);
   if (!user) return res.status(401).json({ error: 'Unauthorized' });
@@ -622,7 +831,9 @@ app.post('/api/interior/action', (req, res) => {
   if (distanceToBuilding(user, building) > 2) return res.status(400).json({ error: 'Ты уже не у двери' });
   const interior = INTERIORS[building.type] || INTERIORS.cafe;
   const action = interior.action;
-  if (!action || action.kind === 'shop') return res.status(400).json({ error: 'Здесь нечего делать' });
+  if (!action || action.kind === 'shop' || action.kind === 'strange') {
+    return res.status(400).json({ error: 'Здесь нечего делать' });
+  }
 
   const now = Date.now();
   const cooldownLeft = Math.ceil(((action.cooldown || 15) * 1000 - (now - (user.lastInterior || 0))) / 1000);
@@ -699,9 +910,11 @@ app.get('/api/admin/overview', (req, res) => {
       id: u.id,
       name: u.name,
       coins: u.coins,
+      rainbow: u.rainbow || 0,
       houseLevel: u.houseLevel,
       pets: u.pets.length,
       petTypes: u.pets.map((p) => p.type),
+      strange: (u.strangePets || []).length,
       secrets: u.secrets.length,
       redeemed: (u.redeemed || []).length,
       plot: u.plot,
@@ -713,6 +926,7 @@ app.get('/api/admin/overview', (req, res) => {
       users: users.length,
       online: users.filter((u) => u.online).length,
       coins: users.reduce((s, u) => s + u.coins, 0),
+      rainbow: users.reduce((s, u) => s + u.rainbow, 0),
       secrets: users.reduce((s, u) => s + u.secrets, 0),
       promos: db.promos.length
     },
@@ -818,10 +1032,12 @@ function welcomeText() {
     '',
     '<i>Город, где каждый пиксель живой.</i>',
     '',
-    '🏠 <b>Дом</b> — заходи внутрь за монетами и прокачай до особняка',
+    '🏠 <b>Дом</b> — заходи внутрь: ищи монеты, разгадывай головоломку в потайной комнате и прокачай до особняка',
+    '🔐 <b>Потайная комната</b> — головоломка в каждом доме, за победу 🌈 радужная монета',
+    '🔮 <b>Лавка чудес</b> — странные питомцы за радужные монеты',
     '🐾 <b>Питомцы</b> — ищи их в кафе, парке и других местах',
     '✦ <b>Секреты</b> — 12 спрятанных звёзд на карте',
-    '🚪 <b>Здания</b> — заходи в кафе, банк, кинотеатр и другие',
+    '🚪 <b>Здания</b> — заходи в кафе, школу, зоомагазин и другие: внутри можно ходить',
     '🎁 <b>Промокоды</b> — вводи в разделе «Промо», начни с <code>PIXELSTART</code>',
     '👥 <b>Мультиплеер</b> — гуляй по городу вместе со всеми',
     '',
@@ -836,10 +1052,12 @@ function helpText() {
     '🏙️ Нажми <b>«Открыть Пиксель-Город»</b> — откроется город.',
     '🎮 <b>WASD</b> или стрелки — ходьба, <b>клик</b> — идти к точке.',
     '✦ Розовые звёздочки — секреты. Подойди и нажми: <b>+30 монет</b>.',
-    '🚪 Нажми на здание или кнопку «Войти» — внутри ждут монеты и подсказки.',
+    '🚪 Нажми на здание или кнопку «Войти» — откроется комната, по которой можно ходить: подойди к стойке и нажми <b>E</b>.',
     '🏠 Нажми на свой дом — внутри можно найти монеты и улучшить его, а в дома соседей можно заходить в гости.',
+    '🔐 В каждом доме есть потайная комната: люк в полу ведёт к головоломке. Чем лучше дом — тем сложнее головоломка. За победу — 🌈 радужная монета (раз в сутки в каждом доме).',
+    '🔮 В «Лавке чудес» на главной улице за радужные монеты продают странных питомцев.',
     '🎁 Промокоды — во вкладке «Промо» (стартовый: <code>PIXELSTART</code>).',
-    '🐾 Питомцев можно найти кнопками ниже или купить в магазине.',
+    '🐾 Питомцев можно найти кнопками ниже или купить в зоомагазине.',
     '🏠 Монеты тратятся на улучшение дома и новых питомцев.',
     '',
     '<i>Команды:</i> /start, /city, /secrets, /help'
